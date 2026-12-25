@@ -26,6 +26,7 @@
 		466B70E62C45C56B00BF7426 /* TournamentMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466B70E52C45C56B00BF7426 /* TournamentMatch.swift */; };
 		466B70E82C45C73100BF7426 /* TournamentGenerateModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466B70E72C45C73100BF7426 /* TournamentGenerateModel.swift */; };
 		467E9A022C46FDDC00F9774E /* TournamentTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467E9A012C46FDDC00F9774E /* TournamentTable.swift */; };
+		D5000002000000000000A002 /* TournamentProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5000002000000000000A001 /* TournamentProgress.swift */; };
 		468355982D67ECAC005EE2D0 /* F1Race.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468355972D67ECA5005EE2D0 /* F1Race.swift */; };
 		4683559A2D67ED3D005EE2D0 /* F1PlayerTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468355992D67ED2F005EE2D0 /* F1PlayerTable.swift */; };
 		4683559C2D67EE2C005EE2D0 /* F1TeamTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4683559B2D67EE24005EE2D0 /* F1TeamTable.swift */; };
@@ -41,6 +42,7 @@
 		469CDB1F2C66E9FA00B1143F /* TournamentSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469CDB1E2C66E9FA00B1143F /* TournamentSettings.swift */; };
 		46B3CB352D594D1F00FDBBA7 /* GSKOView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B3CB342D594D1F00FDBBA7 /* GSKOView.swift */; };
 		46B3CB372D5A590D00FDBBA7 /* LeaderBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B3CB362D5A58FC00FDBBA7 /* LeaderBoardView.swift */; };
+		D5000001000000000000A002 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5000001000000000000A001 /* DesignSystem.swift */; };
 		46B3CB392D5BF97100FDBBA7 /* GSKOViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B3CB382D5BF97100FDBBA7 /* GSKOViewModel.swift */; };
 		46B8B63A30AD098F00C55A6B /* UserDefaultsKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B8B63930AD098F00C55A6B /* UserDefaultsKeys.swift */; };
 		46B8B63C30AD09D500C55A6B /* TournamentBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B8B63B30AD09D500C55A6B /* TournamentBackgroundView.swift */; };
@@ -82,6 +84,7 @@
 		466B70E52C45C56B00BF7426 /* TournamentMatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentMatch.swift; sourceTree = "<group>"; };
 		466B70E72C45C73100BF7426 /* TournamentGenerateModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentGenerateModel.swift; sourceTree = "<group>"; };
 		467E9A012C46FDDC00F9774E /* TournamentTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentTable.swift; sourceTree = "<group>"; };
+		D5000002000000000000A001 /* TournamentProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentProgress.swift; sourceTree = "<group>"; };
 		468355972D67ECA5005EE2D0 /* F1Race.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = F1Race.swift; sourceTree = "<group>"; };
 		468355992D67ED2F005EE2D0 /* F1PlayerTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = F1PlayerTable.swift; sourceTree = "<group>"; };
 		4683559B2D67EE24005EE2D0 /* F1TeamTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = F1TeamTable.swift; sourceTree = "<group>"; };
@@ -95,6 +98,7 @@
 		469CDB1E2C66E9FA00B1143F /* TournamentSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentSettings.swift; sourceTree = "<group>"; };
 		46B3CB342D594D1F00FDBBA7 /* GSKOView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GSKOView.swift; sourceTree = "<group>"; };
 		46B3CB362D5A58FC00FDBBA7 /* LeaderBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderBoardView.swift; sourceTree = "<group>"; };
+		D5000001000000000000A001 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		46B3CB382D5BF97100FDBBA7 /* GSKOViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GSKOViewModel.swift; sourceTree = "<group>"; };
 		46B8B63930AD098F00C55A6B /* UserDefaultsKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDefaultsKeys.swift; sourceTree = "<group>"; };
 		46B8B63B30AD09D500C55A6B /* TournamentBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentBackgroundView.swift; sourceTree = "<group>"; };
@@ -164,6 +168,7 @@
 				468355B12D71186C005EE2D0 /* RegistrationView.swift */,
 				4683559D2D67F0C8005EE2D0 /* F1View.swift */,
 				46B3CB362D5A58FC00FDBBA7 /* LeaderBoardView.swift */,
+				D5000001000000000000A001 /* DesignSystem.swift */,
 				466B70BC2C3AA8FE00BF7426 /* MainPageView.swift */,
 				466B70BE2C3AAACA00BF7426 /* NewTournamentView.swift */,
 				466B70E12C45AF1900BF7426 /* SingleEliminationView.swift */,
@@ -197,6 +202,7 @@
 				466B70D02C3B0D7A00BF7426 /* Tournament.swift */,
 				466B70E52C45C56B00BF7426 /* TournamentMatch.swift */,
 				467E9A012C46FDDC00F9774E /* TournamentTable.swift */,
+				D5000002000000000000A001 /* TournamentProgress.swift */,
 				469CDB1E2C66E9FA00B1143F /* TournamentSettings.swift */,
 				465554202C714A3500C1CB7C /* Player.swift */,
 			);
@@ -338,9 +344,11 @@
 				466B70BF2C3AAACA00BF7426 /* NewTournamentView.swift in Sources */,
 				46B8B63A30AD098F00C55A6B /* UserDefaultsKeys.swift in Sources */,
 				467E9A022C46FDDC00F9774E /* TournamentTable.swift in Sources */,
+				D5000002000000000000A002 /* TournamentProgress.swift in Sources */,
 				465E610D2D7274B700EE8950 /* SplashScreenView.swift in Sources */,
 				466B70BD2C3AA8FE00BF7426 /* MainPageView.swift in Sources */,
 				46B3CB372D5A590D00FDBBA7 /* LeaderBoardView.swift in Sources */,
+				D5000001000000000000A002 /* DesignSystem.swift in Sources */,
 				462FA4BB2BD2E45700175699 /* tournamentsApp.swift in Sources */,
 				468355B42D71188D005EE2D0 /* LoginView.swift in Sources */,
 				466B70C32C3AB51200BF7426 /* NewTournamentViewModel.swift in Sources */,

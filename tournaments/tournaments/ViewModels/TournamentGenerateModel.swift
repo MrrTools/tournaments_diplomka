@@ -118,7 +118,7 @@ class TournamentGenerateModel: ObservableObject {
     
     func updateMatchScore(match: TournamentMatch, player1Score: Int, player2Score: Int, setsString: String, rematchFlag: Int, koFlag: Bool) {
         if tournament.type == "Loser Bracket" {
-            updateLoserBracket(match: match, score1: player1Score, score2: player2Score)
+            updateLoserBracket(match: match, score1: player1Score, score2: player2Score, setsString: setsString)
             return
         }
         if let realm = RealmManager.shared.realm {
@@ -229,7 +229,7 @@ class TournamentGenerateModel: ObservableObject {
         }
     }
 
-    private func updateLoserBracket(match: TournamentMatch, score1: Int, score2: Int) {
+    private func updateLoserBracket(match: TournamentMatch, score1: Int, score2: Int, setsString: String) {
         guard score1 >= 0, score2 >= 0, score1 != score2,
               match.player1 != nil, match.player2 != nil,
               let realm = RealmManager.shared.realm else { return }
@@ -254,6 +254,7 @@ class TournamentGenerateModel: ObservableObject {
                 game.player1Score = 0
                 game.player2Score = 0
                 game.isPlayed = false
+                game.setsString = nil
             }
         }
 
@@ -262,6 +263,7 @@ class TournamentGenerateModel: ObservableObject {
             try realm.write {
                 match.player1Score = score1
                 match.player2Score = score2
+                match.setsString = setsString
                 match.isPlayed = true
 
                 if winnersRounds > 1 {

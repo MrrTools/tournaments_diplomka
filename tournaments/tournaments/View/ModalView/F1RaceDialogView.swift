@@ -8,64 +8,81 @@
 import SwiftUI
 
 struct F1RaceDialogView: View {
-    var race: Int?
-    @ObservedObject var viewModel: F1ViewModel
-    @Binding var isPresented: Bool
+    @Environment(\.dismiss) private var dismiss
+    let viewModel: F1ViewModel
+    let raceNumber: Int
     @State private var raceName = ""
     @State private var country = ""
     @State private var laps = 50
     @State private var date = Date()
-    let selectedRaceNumber: Int
-    
+
     var body: some View {
-        ZStack{
-            Color.black.opacity(0.8).edgesIgnoringSafeArea(.all)
-            VStack {
-                HStack {
-                    Spacer()
-                    Button(action: {
-                        isPresented = false
-                    }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .resizable()
-                            .frame(width: 30, height: 30)
-                            .foregroundColor(.gray)
-                    }
-                    .padding()
+        SheetScaffold(title: "Race \(raceNumber)") {
+            VStack(spacing: 16) {
+                TextField("Race name", text: $raceName).fieldStyle()
+                TextField("Country", text: $country).fieldStyle()
+                VStack(spacing: 14) {
+                    Stepper("Laps: \(laps)", value: $laps, in: 1...100)
+                    Divider()
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
                 }
-                Form {
-                    Section(header: Text("Race Name")) {
-                        TextField("Race Name", text: $raceName)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                    }
-                    Section(header: Text("Country")) {
-                        TextField("Country", text: $country)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                    }
-                    Section(header: Text("Laps")) {
-                        Stepper("Laps: \(laps)", value: $laps, in: 1...100)
-                    }
-                    Section(header: Text("Date")) {
-                        DatePicker("Date", selection: $date, displayedComponents: .date)
-                    }
-                    .navigationTitle("Add Race")
+                .card()
+                Button("Create race") {
+                    viewModel.addRace(name: raceName, country: country, laps: laps, date: date, raceNumber: raceNumber)
+                    dismiss()
                 }
-                Button(action: {
-                    isPresented = false
-                    viewModel.addRace(name: raceName,country: country, laps: laps,
-                        date: date, raceNumber: selectedRaceNumber
-                    )
-                }) {
-                    HStack {
-                        Text("Create Race")
-                        Image(systemName: "checkmark.circle")
-                    }
-                    .padding()
-                    .foregroundColor(.white)
-                    .background(Color.purple)
-                    .cornerRadius(8)
+                .buttonStyle(PrimaryButtonStyle(fullWidth: true))
+                .disabled(raceName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+}
+
+/// Optional facts about one driver in one race.
+struct RaceEntryDetailsView: View {
+    @Environment(\.dismiss) private var dismiss
+    private let entry: F1Race
+    private let viewModel: F1ViewModel
+    @State private var startPosition: Int
+    @State private var pitStops: Int
+    @State private var fastestLap: String
+
+    init(entry: F1Race, viewModel: F1ViewModel) {
+        self.entry = entry
+        self.viewModel = viewModel
+        _startPosition = State(initialValue: entry.startPosition)
+        _pitStops = State(initialValue: entry.pitStops)
+        _fastestLap = State(initialValue: entry.fastestLap)
+    }
+
+    /// The standings read lap times only in the form minutes:seconds:milliseconds.
+    private var isLapValid: Bool {
+        fastestLap.isEmpty || fastestLap.wholeMatch(of: #/\d+:\d{1,2}:\d{1,3}/#) != nil
+    }
+
+    var body: some View {
+        SheetScaffold(title: entry.player?.name ?? "Driver") {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 14) {
+                    Stepper("Start position: \(startPosition)", value: $startPosition, in: 0...64)
+                    Divider()
+                    Stepper("Pit stops: \(pitStops)", value: $pitStops, in: 0...20)
                 }
-                .padding()
+                .card()
+                Text("Fastest lap").font(.headline)
+                TextField("1:15:836", text: $fastestLap)
+                    .keyboardType(.numbersAndPunctuation)
+                    .fieldStyle()
+                if !isLapValid {
+                    Text("Write the time as minutes:seconds:milliseconds, for example 1:15:836.")
+                        .foregroundStyle(.red)
+                }
+                Button("Save details") {
+                    viewModel.updateRace(entry, pitStops: pitStops, fastestLap: fastestLap, startPosition: startPosition)
+                    dismiss()
+                }
+                .buttonStyle(PrimaryButtonStyle(fullWidth: true))
+                .disabled(!isLapValid)
             }
         }
     }

@@ -63,17 +63,15 @@ class MainPageViewModel: ObservableObject {
     
     @ViewBuilder
     func destinationView(for tournament: Tournament) -> some View {
-        let tournamentModel = TournamentGenerateModel(tournament: tournament)
-        
         switch tournament.type {
         case "Round Robin":
-            RoundRobinView(viewModel: tournamentModel)
+            RoundRobinView(viewModel: TournamentGenerateModel(tournament: tournament))
             
         case "Single Elimination", "Double Elimination", "Playoff", "Loser Bracket":
-            SingleEliminationView(viewModel: tournamentModel)
+            KnockoutView(viewModel: TournamentGenerateModel(tournament: tournament))
             
         case "Group Stage and KO":
-            GSKOView(gskoVM: GSKOViewModel(viewModel: tournamentModel), viewModel: tournamentModel, numberOfGroups: tournament.numberOfGroups ?? 4)
+            GSKOView(gskoVM: GSKOViewModel(viewModel: TournamentGenerateModel(tournament: tournament)))
             
         case "Championship":
             F1View(viewModel: F1ViewModel(tournament: tournament))

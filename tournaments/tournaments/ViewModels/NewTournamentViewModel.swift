@@ -55,6 +55,46 @@ class NewTournamentViewModel: ObservableObject {
     init(onSave: @escaping () -> Void) {
         self.onSave = onSave
     }
+
+    /// Player counts the selected format can be played with.
+    var availableCounts: [Int] {
+        switch selectedType {
+        case "Group Stage and KO", "Loser Bracket":
+            return [4, 8, 16, 32, 64]
+        case "Playoff":
+            return [2, 4, 8, 16]
+        case "Single Elimination", "Double Elimination":
+            return [2, 4, 8, 16, 32, 64]
+        default:
+            return Array(2...64)
+        }
+    }
+
+    func select(sport: String) {
+        selectedSport = sport
+        if let type = selectedType, sportTypes[sport]?.contains(type) == true { return }
+        select(type: sportTypes[sport]?.first)
+    }
+
+    func select(type: String?) {
+        selectedType = type
+        if type == "Playoff" && playOFFMatches == nil { playOFFMatches = 3 }
+        let current = Int(numberOfPlayers)
+        let closest = availableCounts.min { abs($0 - current) < abs($1 - current) }
+        setPlayerCount(closest ?? current)
+    }
+
+    func setPlayerCount(_ count: Int) {
+        numberOfPlayers = Double(count)
+        guard selectedType == "Group Stage and KO" else { return }
+        setGroupSize(teamsPerGroupOptions.contains(4) ? 4 : teamsPerGroupOptions.first ?? 2)
+    }
+
+    func setGroupSize(_ size: Int) {
+        numberOfGroupPlayers = size
+        numberOfAdvancePlayers = advancingOptions.contains(2) ? 2 : advancingOptions.first
+    }
+
     private func updatePlayersArray() {
         let count = Int(numberOfPlayers)
         if players.count < count {
