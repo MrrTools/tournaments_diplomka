@@ -56,14 +56,25 @@ struct DemoPreview: View {
                 model.updateMatchScore(match: match, player1Score: s.0, player2Score: s.1, setsString: text, rematchFlag: 0, koFlag: true)
             }
         }
-        play(league, 7); play(groups, 8); play(tennis, screen == "champion" ? 7 : 5, sets: "y"); play(losers, 7)
+        let double = make("Double Cup", "Football", "Double Elimination", Array(teams.prefix(4)))
+        let playoff = make("Winter Playoff", "Hockey", "Playoff", teams)
+        play(playoff, 5)
+        let doubleModel = TournamentGenerateModel(tournament: double)
+        if let match = double.nextMatch {
+            for leg in 0...1 { doubleModel.updateMatchScore(match: match, player1Score: 2, player2Score: leg, setsString: "", rematchFlag: leg, koFlag: false) }
+        }
+        play(league, 7); play(groups, 12); play(tennis, screen == "champion" ? 7 : 5, sets: "y"); play(losers, 7)
         let f1Model = F1ViewModel(tournament: f1)
         for n in 1...2 {
             f1Model.addRace(name: ["Monza", "Spa"][n - 1], country: ["Italy", "Belgium"][n - 1], laps: 50, date: Date(), raceNumber: n)
             if n == 1 { f1Model.saveRaceOrder(finishers: f1Model.races.filter { $0.raceNumber == n }, retired: []) }
         }
         switch screen {
-        case "group": return groups
+        case "group", "knockout":
+            if screen == "knockout" { GSKOViewModel(viewModel: TournamentGenerateModel(tournament: groups)).proceedAfterAllResults() }
+            return groups
+        case "double": return double
+        case "playoff": return playoff
         case "bracket", "champion", "tennis": return tennis
         case "losers": return losers
         case "f1": return f1

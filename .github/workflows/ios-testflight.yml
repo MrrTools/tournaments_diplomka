@@ -24,12 +24,15 @@ jobs:
           ID=$(xcrun simctl list devices available | grep 'iPad Pro 11\|iPad Air 11' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" "$(find build/Build/Products -maxdepth 2 -name '*.app' | head -1)"
+          APP="$(find build/Build/Products -maxdepth 2 -name '*.app' | head -1)"
           mkdir shots
-          for s in home new league group bracket champion losers f1 score tennis login; do
-            SIMCTL_CHILD_DEMO_SCREEN=$s xcrun simctl launch --terminate-running-process "$ID" saro.tournamentsManagement || true
-            sleep 9
-            xcrun simctl io "$ID" screenshot --type=jpeg "shots/$s.jpg"
-          done
+          shoot() { SIMCTL_CHILD_DEMO_SCREEN=$2 SIMCTL_CHILD_DEMO_STEP=$3 xcrun simctl launch --terminate-running-process "$1" saro.tournamentsManagement || true; sleep 9; xcrun simctl io "$1" screenshot --type=jpeg "shots/$4.jpg"; }
+          for s in group knockout champion losers f1 double playoff; do shoot "$ID" $s "" $s; done
+          shoot "$ID" new players players; shoot "$ID" new details details
+          PHONE=$(xcrun simctl list devices available | grep 'iPhone 17 (\|iPhone 16 (' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$APP"
+          for s in home league bracket f1 score login; do shoot "$PHONE" $s "" phone-$s; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
