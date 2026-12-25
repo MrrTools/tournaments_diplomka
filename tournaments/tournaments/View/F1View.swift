@@ -86,7 +86,10 @@ private struct F1StandingsView: View {
                 if !entry.detail.isEmpty {
                     Text(entry.detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                 }
-                Text("Wins \(entry.wins), podiums \(entry.podiums), fastest laps \(entry.fastestLaps)")
+                Text("Wins \(entry.wins), podiums \(entry.podiums), best laps \(entry.fastestLaps)")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityLabel("Wins \(entry.wins), podiums \(entry.podiums), fastest laps \(entry.fastestLaps)")
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
             }

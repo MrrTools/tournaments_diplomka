@@ -36,7 +36,7 @@ struct BracketView: View {
     @State private var part = Part.winners
 
     private let headerHeight: CGFloat = 44
-    private let gap: CGFloat = 48
+    private let gap: CGFloat = 40
 
     private var tournament: Tournament { viewModel.tournament }
     private var isLoserBracket: Bool { tournament.type == "Loser Bracket" }
@@ -120,14 +120,14 @@ struct BracketView: View {
 
     private func bracket(in size: CGSize) -> some View {
         let columns = self.columns
-        let hasFooter = ["Tennis", "Hockey"].contains(tournament.sport)
+        let hasFooter = tournament.sport == "Tennis" || tournament.type == "Playoff"
             || columns.contains { $0.games.contains { $0.map(tournament.hasTwoLegs) ?? false } }
         let cardHeight: CGFloat = hasFooter ? 128 : 92
         let slots = CGFloat(columns.map { $0.games.count }.max() ?? 1)
         let contentHeight = max(slots * (cardHeight + 24), size.height - headerHeight - 8)
         let showsChampion = !isLoserBracket || part == .finals
         let columnCount = CGFloat(columns.count + (showsChampion ? 1 : 0))
-        let cardWidth = min(280, max(200, (size.width - gap * (columnCount - 1)) / max(1, columnCount)))
+        let cardWidth = min(280, max(160, (size.width - gap * (columnCount - 1)) / max(1, columnCount)))
         let step = cardWidth + gap
 
         func centerY(_ slot: Int, of count: Int) -> CGFloat {

@@ -87,17 +87,12 @@ class NewTournamentViewModel: ObservableObject {
     func setPlayerCount(_ count: Int) {
         numberOfPlayers = Double(count)
         guard selectedType == "Group Stage and KO" else { return }
-        if !teamsPerGroupOptions.contains(numberOfGroupPlayers ?? 0) {
-            numberOfGroupPlayers = teamsPerGroupOptions.contains(4) ? 4 : teamsPerGroupOptions.first
-        }
-        setGroupSize(numberOfGroupPlayers ?? 2)
+        setGroupSize(teamsPerGroupOptions.contains(4) ? 4 : teamsPerGroupOptions.first ?? 2)
     }
 
     func setGroupSize(_ size: Int) {
         numberOfGroupPlayers = size
-        if !advancingOptions.contains(numberOfAdvancePlayers ?? 0) {
-            numberOfAdvancePlayers = advancingOptions.contains(2) ? 2 : advancingOptions.first
-        }
+        numberOfAdvancePlayers = advancingOptions.contains(2) ? 2 : advancingOptions.first
     }
 
     private func updatePlayersArray() {
