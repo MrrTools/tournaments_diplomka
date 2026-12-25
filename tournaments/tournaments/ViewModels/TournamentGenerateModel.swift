@@ -66,44 +66,6 @@ class TournamentGenerateModel: ObservableObject {
         return matches.map { $0.fixturesRound }.max() ?? 0
     }
     
-    var EliminationRounds: Int {
-        guard numberOfPlayers > 0 else { return 0 }
-        return Int(log2(Double(numberOfPlayers)))
-    }
-    
-    var numberOfPlayers: Int {
-        return numberOfFixtures * 2
-    }
-    
-    //$0 swift uzaver aktualna hodnota v poli
-    var numberOfFixtures: Int {
-        if tournament.type == "Group Stage and KO" {
-            // Pre GSKO: najprv skús nájsť KO zápasy
-            let koMatches = matches.filter { $0.fixturesRound == 1 && $0.tournament == tournament && $0.groupIndex == 0 }.count
-
-            // Ak KO zápasy existujú, použi ich počet
-            if koMatches > 0 {
-                return koMatches
-            }
-
-            // Ak ešte neexistujú KO zápasy, vypočítaj z postupujúcich hráčov
-            let numberOfGroups = tournament.numberOfGroups ?? 4
-            let advancingPerGroup = tournament.numberOfAdvancePlayers ?? 2
-            let totalAdvancing = numberOfGroups * advancingPerGroup
-            return totalAdvancing / 2
-        }
-
-        // Pre iné typy turnajov
-        return matches.filter { $0.fixturesRound == 1 && $0.tournament == tournament }.count
-    }
-    
-    //bitovy posun pre pocet kol pole napr 16 teamov [8,4,2,1]
-    var matchesInSection: [Int] {
-        (0..<EliminationRounds).map { round in
-            numberOfPlayers >> (round + 1)
-        }
-    }
-    
     func loadMatches() {
         let matches = realm.objects(TournamentMatch.self).filter("tournament == %@", tournament)
         self.matches = Array(matches)
@@ -116,278 +78,99 @@ class TournamentGenerateModel: ObservableObject {
         objectWillChange.send()
     }
     
-    func updateMatchScore(match: TournamentMatch, player1Score: Int, player2Score: Int, setsString: String, rematchFlag: Int, koFlag: Bool) {
-        if tournament.type == "Loser Bracket" {
-            updateLoserBracket(match: match, score1: player1Score, score2: player2Score, setsString: setsString)
-            return
+    /// Saves a result and everything that follows from it: the table, or who plays in the next rounds.
+    func save(_ result: MatchResult, for match: TournamentMatch) {
+        RealmManager.safeWrite(realm, operation: "saveResult") {
+            match.apply(result, isSeries: tournament.type == "Playoff")
+            if !tournament.isKnockout(match) {
+                tournament.recalculateTable()
+            } else if tournament.type == "Loser Bracket" {
+                updateLoserBracket()
+            } else {
+                updateBracket()
+            }
         }
-        if let realm = RealmManager.shared.realm {
-            let updatesStandings = tournament.type == "Round Robin" ||
-                (tournament.type == "Group Stage and KO" && match.groupIndex > 0)
-            
-            // Kontrola, či bol prvý zápas už vyhodnotený
-            if updatesStandings && rematchFlag == 0 && match.isPlayed {
-                updateTable(for: match, player1Score: match.player1Score, player2Score: match.player2Score, remove: true)
-            }
-            
-            // Kontrola, či bola odveta už vyhodnotená
-            if updatesStandings && rematchFlag == 1 && match.isRematchPlayed {
-                updateTable(for: match, player1Score: match.player1ScoreRematch, player2Score: match.player2ScoreRematch, remove: true)
-            }
+        loadMatches()
+        loadTable()
+    }
 
-            RealmManager.safeWrite(realm, operation: "updateMatchScore") {
-
-                if rematchFlag == 1 {
-                    match.player1ScoreRematch = player1Score
-                    match.player2ScoreRematch = player2Score
-                    match.isRematchPlayed = true
-                } else {
-                    match.player1Score = player1Score
-                    match.player2Score = player2Score
-                    match.isPlayed = true
-                }
-
-
-                match.setsString   = setsString
-
-                realm.add(match, update: .modified)
-            }
-
-            if updatesStandings {
-                updateTable(for: match, player1Score: player1Score, player2Score: player2Score, remove: false)
-            }
-            loadMatches()
-            loadTable()
-            objectWillChange.send()
+    /// Changes the points for a match and applies them to all results already entered.
+    func savePoints(win: Int, draw: Int, loss: Int) {
+        guard let settings = tournament.settings.first else { return }
+        RealmManager.safeWrite(realm, operation: "savePoints") {
+            settings.winPoints = win
+            settings.drawPoints = draw
+            settings.losePoints = loss
+            tournament.recalculateTable()
         }
-        
-        var playOffLegDone: Bool {
-            let threshold = ((tournament.playOFFMatches ?? 0) / 2) + 1
-            return threshold == player1Score || threshold == player2Score
-        }
-        
-        
-        if let tournament = match.tournament {
-            let isFinalMatch = match.fixturesRound ==  EliminationRounds
+        loadTable()
+    }
 
-            // Single Elimination - vždy postupuje víťaz
-            if tournament.type == "Single Elimination" {
-                var winner: Player?
-                if player1Score > player2Score {
-                    winner = match.player1
-                } else if player2Score > player1Score {
-                    winner = match.player2
+    /// Puts the winners of each round into the next one. A match keeps its result while its players stay the same.
+    /// matchIndex runs from 1 through the whole bracket, round after round.
+    private func updateBracket() {
+        let firstRoundCount = tournament.matches.filter { $0.groupIndex == 0 && $0.fixturesRound == 1 }.count
+        for round in 1..<max(1, tournament.finalRound) {
+            let games = Array(tournament.matches).filter { $0.groupIndex == 0 && $0.fixturesRound == round }
+            for (nextIndex, pair) in Dictionary(grouping: games, by: { ($0.matchIndex + 1) / 2 + firstRoundCount }) {
+                let first = pair.first { !$0.matchIndex.isMultiple(of: 2) }.flatMap { tournament.winner(of: $0) }
+                let second = pair.first { $0.matchIndex.isMultiple(of: 2) }.flatMap { tournament.winner(of: $0) }
+                let existing = Array(tournament.matches).first {
+                    $0.groupIndex == 0 && $0.fixturesRound == round + 1 && $0.matchIndex == nextIndex
                 }
-
-                guard let actualWinner = winner else { return }
-                addWinnerToNextRound(winner: actualWinner, match: match)
-            }
-            // Group Stage and KO - postupuje víťaz len v KO fáze
-            else if tournament.type == "Group Stage and KO" && match.groupIndex == 0 {
-                let requiresRematch = tournament.riposeKnockOut == true ||
-                    (tournament.riposeFinal == true && isFinalMatch)
-                if !requiresRematch || (match.isPlayed && match.isRematchPlayed) {
-                    var winner: Player?
-                    let total1 = match.player1Score + (requiresRematch ? match.player1ScoreRematch : 0)
-                    let total2 = match.player2Score + (requiresRematch ? match.player2ScoreRematch : 0)
-                    if total1 > total2 {
-                        winner = match.player1
-                    } else if total2 > total1 {
-                        winner = match.player2
-                    }
-
-                    guard let actualWinner = winner else { return }
-                    addWinnerToNextRound(winner: actualWinner, match: match)
+                if let existing {
+                    existing.setPlayers(first, second)
+                } else if first != nil || second != nil {
+                    let next = TournamentMatch()
+                    next.fixturesRound = round + 1
+                    next.matchIndex = nextIndex
+                    next.tournament = tournament
+                    next.player1 = first
+                    next.player2 = second
+                    tournament.matches.append(next)
                 }
-            }
-            // Playoff - postupuje víťaz po dokončení série
-            else if tournament.type == "Playoff" && playOffLegDone {
-                var winner: Player?
-                if player1Score > player2Score {
-                    winner = match.player1
-                } else if player2Score > player1Score {
-                    winner = match.player2
-                }
-
-                guard let actualWinner = winner else { return }
-                addWinnerToNextRound(winner: actualWinner, match: match)
-            } else if tournament.type == "Double Elimination" {
-                
-                // Kontrola, či sú oba zápasy dokončené pomocou flagov
-                if match.isPlayed && match.isRematchPlayed {
-                    var winner: Player?
-                    if match.player1Score + match.player1ScoreRematch  > match.player2Score + match.player2ScoreRematch {
-                        winner = match.player1
-                    } else if match.player2Score + match.player2ScoreRematch > match.player1Score + match.player1ScoreRematch {
-                        winner = match.player2
-                    }
-                    guard let actualWinner = winner else { return }
-                    addWinnerToNextRound(winner: actualWinner, match: match)
-                }
-                
             }
         }
     }
 
-    private func updateLoserBracket(match: TournamentMatch, score1: Int, score2: Int, setsString: String) {
-        guard score1 >= 0, score2 >= 0, score1 != score2,
-              match.player1 != nil, match.player2 != nil,
-              let realm = RealmManager.shared.realm else { return }
-
+    private func updateLoserBracket() {
         let all = Array(tournament.matches)
         func find(_ bracket: Int, _ round: Int, _ slot: Int) -> TournamentMatch? {
             all.first { $0.groupIndex == bracket && $0.fixturesRound == round && $0.matchIndex == slot }
         }
         func winner(_ bracket: Int, _ round: Int, _ slot: Int) -> Player? {
-            guard let game = find(bracket, round, slot), game.isPlayed else { return nil }
-            return game.player1Score > game.player2Score ? game.player1 : game.player2
+            find(bracket, round, slot).flatMap { tournament.winner(of: $0) }
         }
         func loser(_ bracket: Int, _ round: Int, _ slot: Int) -> Player? {
-            guard let game = find(bracket, round, slot), game.isPlayed else { return nil }
-            return game.player1Score > game.player2Score ? game.player2 : game.player1
+            guard let game = find(bracket, round, slot), let winner = tournament.winner(of: game) else { return nil }
+            return winner == game.player1 ? game.player2 : game.player1
         }
-        func assign(_ game: TournamentMatch?, _ first: Player?, _ second: Player?) {
-            guard let game else { return }
-            if game.player1?._id != first?._id || game.player2?._id != second?._id {
-                game.player1 = first
-                game.player2 = second
-                game.player1Score = 0
-                game.player2Score = 0
-                game.isPlayed = false
-                game.setsString = nil
+
+        let count = tournament.players.count
+        let winnersRounds = Int(log2(Double(count)))
+        guard winnersRounds > 1 else { return }
+        for round in 2...winnersRounds {
+            for slot in 0..<(count >> round) {
+                find(0, round, slot)?.setPlayers(winner(0, round - 1, slot * 2), winner(0, round - 1, slot * 2 + 1))
             }
         }
-
-        let winnersRounds = Int(log2(Double(tournament.players.count)))
-        do {
-            try realm.write {
-                match.player1Score = score1
-                match.player2Score = score2
-                match.setsString = setsString
-                match.isPlayed = true
-
-                if winnersRounds > 1 {
-                    for round in 2...winnersRounds {
-                        for slot in 0..<(tournament.players.count >> round) {
-                            assign(find(0, round, slot), winner(0, round - 1, slot * 2), winner(0, round - 1, slot * 2 + 1))
-                        }
-                    }
-                    for round in 1...(2 * winnersRounds - 2) {
-                        let slots = tournament.players.count >> ((round + 3) / 2)
-                        for slot in 0..<slots {
-                            if round == 1 {
-                                assign(find(-1, round, slot), loser(0, 1, slot * 2), loser(0, 1, slot * 2 + 1))
-                            } else if round.isMultiple(of: 2) {
-                                assign(find(-1, round, slot), winner(-1, round - 1, slot), loser(0, round / 2 + 1, slot))
-                            } else {
-                                assign(find(-1, round, slot), winner(-1, round - 1, slot * 2), winner(-1, round - 1, slot * 2 + 1))
-                            }
-                        }
-                    }
-                }
-                assign(find(-2, 1, 0), winner(0, winnersRounds, 0), winner(-1, 2 * winnersRounds - 2, 0))
-                let final = find(-2, 1, 0)
-                if final?.isPlayed == true, final?.player2Score ?? 0 > final?.player1Score ?? 0 {
-                    assign(find(-3, 1, 0), final?.player1, final?.player2)
+        for round in 1...(2 * winnersRounds - 2) {
+            for slot in 0..<(count >> ((round + 3) / 2)) {
+                let game = find(-1, round, slot)
+                if round == 1 {
+                    game?.setPlayers(loser(0, 1, slot * 2), loser(0, 1, slot * 2 + 1))
+                } else if round.isMultiple(of: 2) {
+                    game?.setPlayers(winner(-1, round - 1, slot), loser(0, round / 2 + 1, slot))
                 } else {
-                    assign(find(-3, 1, 0), nil, nil)
-                }
-            }
-            loadMatches()
-        } catch {
-            print("Failed to update loser bracket: \(error)")
-        }
-    }
-    
-    func addWinnerToNextRound(winner: Player, match: TournamentMatch) {
-        let nextRound = match.fixturesRound + 1
-        let nextMatchIndex = Int(floor(Double(match.matchIndex + 1) / 2)) + numberOfFixtures
-        print("Found existing match with index \(nextMatchIndex) in round \(nextRound)")
-        
-        guard let realm = RealmManager.shared.realm else { return }
-        
-        if let nextMatch = realm.objects(TournamentMatch.self).filter("matchIndex == %@ AND fixturesRound == %@ AND tournament == %@", nextMatchIndex, nextRound, match.tournament!).first {
-            print("Found existing match with matchIndex \(nextMatchIndex) in round \(nextRound)")
-            RealmManager.safeWrite(realm, operation: "addWinnerToNextRound-update") {
-                // Kontrola, či sa víťaz zmenil a potrebujeme ho aktualizovať
-                if nextMatch.player1 == match.player1 || nextMatch.player1 == match.player2 {
-                    nextMatch.player1 = winner
-                } else if nextMatch.player2 == match.player1 || nextMatch.player2 == match.player2 {
-                    nextMatch.player2 = winner
-                } else {
-                    // Ak ešte nie je pridelený druhý hráč, pridáme ho na správne miesto
-                    if nextMatch.player1 == nil {
-                        nextMatch.player1 = winner
-                    } else if nextMatch.player2 == nil {
-                        nextMatch.player2 = winner
-                    }
-                }
-                realm.add(nextMatch, update: .modified)
-            }
-        } else {
-            let newMatch = TournamentMatch()
-            newMatch.fixturesRound = nextRound
-            newMatch.matchIndex = nextMatchIndex
-            newMatch.tournament = match.tournament
-
-            RealmManager.safeWrite(realm, operation: "addWinnerToNextRound-create") {
-                newMatch.player1 = winner
-                realm.add(newMatch)
-                match.tournament?.matches.append(newMatch)
-            }
-
-            loadMatches()
-            objectWillChange.send()
-        }
-    }
-    
-    
-    
-    
-    func updateTable(for match: TournamentMatch, player1Score: Int, player2Score: Int, remove: Bool) {
-        guard let settings = tournament.settings.first else {
-            print("Tournament settings not found")
-            return
-        }
-        
-        let player1 = match.player1!
-        let player2 = match.player2!
-        
-        if let player1Table = tournament.table.first(where: { $0.player == player1 }) {
-            if let player2Table = tournament.table.first(where: { $0.player == player2 }) {
-                if let realm = RealmManager.shared.realm {
-                    RealmManager.safeWrite(realm, operation: "updateTable") {
-                        let refreshScore = remove ? -1 : 1
-                        
-                        if player1Score > player2Score {
-                            player1Table.wins += 1 * refreshScore
-                            player1Table.points += settings.winPoints * refreshScore
-                            player2Table.points += settings.losePoints * refreshScore
-                            player2Table.losses += 1 * refreshScore
-                        } else if player1Score < player2Score {
-                            player2Table.wins += 1 * refreshScore
-                            player2Table.points += settings.winPoints * refreshScore
-                            player1Table.points += settings.losePoints * refreshScore
-                            player1Table.losses += 1 * refreshScore
-                        } else {
-                            player1Table.draws += 1 * refreshScore
-                            player2Table.draws += 1 * refreshScore
-                            player1Table.points += settings.drawPoints * refreshScore
-                            player2Table.points += settings.drawPoints * refreshScore
-                        }
-                        player1Table.goalsScored += player1Score * refreshScore
-                        player1Table.goalsConceded += player2Score * refreshScore
-                        player2Table.goalsScored += player2Score * refreshScore
-                        player2Table.goalsConceded += player1Score * refreshScore
-                        
-                        print("Found existing match with index \(player1Table.goalsScored) in round \(player1Table.goalsConceded )")
-                        print("Found existing match with index \(player2Table.goalsScored) in round \(player2Table.goalsConceded )")
-                        realm.add(player1Table, update: .modified)
-                        realm.add(player2Table, update: .modified)
-                    }
+                    game?.setPlayers(winner(-1, round - 1, slot * 2), winner(-1, round - 1, slot * 2 + 1))
                 }
             }
         }
+        guard let final = find(-2, 1, 0) else { return }
+        final.setPlayers(winner(0, winnersRounds, 0), winner(-1, 2 * winnersRounds - 2, 0))
+        // The player from the losers bracket has to win twice.
+        let needsReset = final.player2 != nil && tournament.winner(of: final) == final.player2
+        find(-3, 1, 0)?.setPlayers(needsReset ? final.player1 : nil, needsReset ? final.player2 : nil)
     }
 }
 
@@ -518,7 +301,8 @@ func generateLoserBracket(players: [Player], tournament: Tournament) -> [Tournam
 func generateGSKO(players: [Player], numberOfPlayersInGroup: Int, advancingPerGroup: Int, tournament: Tournament, riposeMatches: Bool) -> ([TournamentMatch], [TournamentTable]) {
     // Ak hráčov náhodne premiešame, každá skupina bude inak poskladaná
     let allPlayers = players.shuffled()
-    let numberOfGroups = allPlayers.count / numberOfPlayersInGroup
+    let numberOfGroups = allPlayers.count / max(1, numberOfPlayersInGroup)
+    guard numberOfGroups > 0 else { return ([], []) }
     
     // 1. Rozdelenie hráčov do skupín
     var groups: [[Player]] = Array(repeating: [], count: numberOfGroups)

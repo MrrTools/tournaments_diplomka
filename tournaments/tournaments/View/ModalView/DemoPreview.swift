@@ -16,8 +16,8 @@ struct DemoPreview: View {
         else if let tournament {
             switch screen {
             case "home": MainPageView(showPublicTournaments: true)
-            case "score": EditModalDialogView(target: ScoreTarget(match: tournament.matches[4]), isTennis: false, onSave: { _, _, _, _, _, _ in })
-            case "tennis": EditModalDialogView(target: ScoreTarget(match: tournament.matches[0]), isTennis: true, onSave: { _, _, _, _, _, _ in })
+            case "score": EditModalDialogView(tournament: tournament, target: ScoreTarget(match: tournament.matches[4]), onSave: { _ in })
+            case "tennis": EditModalDialogView(tournament: tournament, target: ScoreTarget(match: tournament.matches[0]), onSave: { _ in })
             default: NavigationStack { MainPageViewModel(showPublicTournaments: true).destinationView(for: tournament) }
             }
         } else { ProgressView() }
@@ -53,7 +53,7 @@ struct DemoPreview: View {
                 guard let match = t.nextMatch else { return }
                 let s = sets.isEmpty ? scores[i % 6] : (i % 2 == 0 ? (2, 0) : (0, 2))
                 let text = sets.isEmpty ? "" : (i % 2 == 0 ? "6:3;6:4" : "4:6;2:6")
-                model.updateMatchScore(match: match, player1Score: s.0, player2Score: s.1, setsString: text, rematchFlag: 0, koFlag: true)
+                model.save(MatchResult(score1: s.0, score2: s.1, sets: text), for: match)
             }
         }
         let double = make("Double Cup", "Football", "Double Elimination", Array(teams.prefix(4)))
@@ -61,7 +61,7 @@ struct DemoPreview: View {
         play(playoff, 5)
         let doubleModel = TournamentGenerateModel(tournament: double)
         if let match = double.nextMatch {
-            for leg in 0...1 { doubleModel.updateMatchScore(match: match, player1Score: 2, player2Score: leg, setsString: "", rematchFlag: leg, koFlag: false) }
+            for leg in 0...1 { doubleModel.save(MatchResult(score1: 2, score2: leg, leg: leg), for: match) }
         }
         play(league, 7); play(groups, 12); play(tennis, screen == "champion" ? 7 : 5, sets: "y"); play(losers, 7)
         let f1Model = F1ViewModel(tournament: f1)

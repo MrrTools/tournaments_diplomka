@@ -18,6 +18,13 @@ jobs:
             -scheme tournaments -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Run unit tests
+        run: |
+          ID=$(xcrun simctl list devices available | grep iPad | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild -project 'tournaments/Tournament Management.xcodeproj' \
+            -scheme tournaments -configuration Debug \
+            -destination "id=$ID" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO test
       - name: Take pictures (temporary)
         run: |
           xcrun simctl list devices available | grep iPad

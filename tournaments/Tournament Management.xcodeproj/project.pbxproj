@@ -46,7 +46,20 @@
 		46B3CB392D5BF97100FDBBA7 /* GSKOViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B3CB382D5BF97100FDBBA7 /* GSKOViewModel.swift */; };
 		46B8B63A30AD098F00C55A6B /* UserDefaultsKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B8B63930AD098F00C55A6B /* UserDefaultsKeys.swift */; };
 		46B8B63C30AD09D500C55A6B /* TournamentBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B8B63B30AD09D500C55A6B /* TournamentBackgroundView.swift */; };
+		E50000000000000000000002 /* MatchResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000001 /* MatchResult.swift */; };
+		E50000000000000000000004 /* TournamentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50000000000000000000003 /* TournamentTests.swift */; };
+		E50000000000000000000006 /* RealmSwift in Frameworks */ = {isa = PBXBuildFile; productRef = E50000000000000000000005 /* RealmSwift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E50000000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 462FA4AF2BD2E45700175699 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 462FA4B62BD2E45700175699;
+			remoteInfo = "Tournament Management";
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
 		466B70E02C3C813700BF7426 /* Embed Frameworks */ = {
@@ -102,6 +115,9 @@
 		46B3CB382D5BF97100FDBBA7 /* GSKOViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GSKOViewModel.swift; sourceTree = "<group>"; };
 		46B8B63930AD098F00C55A6B /* UserDefaultsKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDefaultsKeys.swift; sourceTree = "<group>"; };
 		46B8B63B30AD09D500C55A6B /* TournamentBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentBackgroundView.swift; sourceTree = "<group>"; };
+		E50000000000000000000001 /* MatchResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatchResult.swift; sourceTree = "<group>"; };
+		E50000000000000000000003 /* TournamentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TournamentTests.swift; sourceTree = "<group>"; };
+		E50000000000000000000007 /* tournamentsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = tournamentsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -117,6 +133,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E50000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E50000000000000000000006 /* RealmSwift in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -124,6 +148,7 @@
 			isa = PBXGroup;
 			children = (
 				462FA4B92BD2E45700175699 /* tournaments */,
+				E50000000000000000000009 /* tournamentsTests */,
 				462FA4B82BD2E45700175699 /* Products */,
 				46B8B63730AD094400C55A6B /* Components */,
 			);
@@ -133,6 +158,7 @@
 			isa = PBXGroup;
 			children = (
 				462FA4B72BD2E45700175699 /* Tournament Management.app */,
+				E50000000000000000000007 /* tournamentsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -203,6 +229,7 @@
 				466B70E52C45C56B00BF7426 /* TournamentMatch.swift */,
 				467E9A012C46FDDC00F9774E /* TournamentTable.swift */,
 				D5000002000000000000A001 /* TournamentProgress.swift */,
+				E50000000000000000000001 /* MatchResult.swift */,
 				469CDB1E2C66E9FA00B1143F /* TournamentSettings.swift */,
 				465554202C714A3500C1CB7C /* Player.swift */,
 			);
@@ -238,6 +265,14 @@
 			path = Components;
 			sourceTree = "<group>";
 		};
+		E50000000000000000000009 /* tournamentsTests */ = {
+			isa = PBXGroup;
+			children = (
+				E50000000000000000000003 /* TournamentTests.swift */,
+			);
+			path = tournamentsTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -265,6 +300,26 @@
 			productReference = 462FA4B72BD2E45700175699 /* Tournament Management.app */;
 			productType = "com.apple.product-type.application";
 		};
+		E5000000000000000000000A /* tournamentsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5000000000000000000000E /* Build configuration list for PBXNativeTarget "tournamentsTests" */;
+			buildPhases = (
+				E5000000000000000000000B /* Sources */,
+				E50000000000000000000008 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E5000000000000000000000F /* PBXTargetDependency */,
+			);
+			name = tournamentsTests;
+			packageProductDependencies = (
+				E50000000000000000000005 /* RealmSwift */,
+			);
+			productName = tournamentsTests;
+			productReference = E50000000000000000000007 /* tournamentsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -277,6 +332,9 @@
 				TargetAttributes = {
 					462FA4B62BD2E45700175699 = {
 						CreatedOnToolsVersion = 15.3;
+					};
+					E5000000000000000000000A = {
+						TestTargetID = 462FA4B62BD2E45700175699;
 					};
 				};
 			};
@@ -297,6 +355,7 @@
 			projectRoot = "";
 			targets = (
 				462FA4B62BD2E45700175699 /* Tournament Management */,
+				E5000000000000000000000A /* tournamentsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -345,6 +404,7 @@
 				46B8B63A30AD098F00C55A6B /* UserDefaultsKeys.swift in Sources */,
 				467E9A022C46FDDC00F9774E /* TournamentTable.swift in Sources */,
 				D5000002000000000000A002 /* TournamentProgress.swift in Sources */,
+				E50000000000000000000002 /* MatchResult.swift in Sources */,
 				465E610D2D7274B700EE8950 /* SplashScreenView.swift in Sources */,
 				466B70BD2C3AA8FE00BF7426 /* MainPageView.swift in Sources */,
 				46B3CB372D5A590D00FDBBA7 /* LeaderBoardView.swift in Sources */,
@@ -356,7 +416,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E5000000000000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E50000000000000000000004 /* TournamentTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E5000000000000000000000F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 462FA4B62BD2E45700175699 /* Tournament Management */;
+			targetProxy = E50000000000000000000010 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		462FA4C32BD2E45800175699 /* Debug */ = {
@@ -554,6 +630,38 @@
 			};
 			name = Release;
 		};
+		E5000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 57VY4JK4N8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = saro.tournamentsManagementTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tournament Management.app/Tournament Management";
+			};
+			name = Debug;
+		};
+		E5000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 57VY4JK4N8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = saro.tournamentsManagementTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tournament Management.app/Tournament Management";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -575,6 +683,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		E5000000000000000000000E /* Build configuration list for PBXNativeTarget "tournamentsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5000000000000000000000C /* Debug */,
+				E5000000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -590,6 +707,11 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		4696CDBD2FBE42CD00D6DBF6 /* RealmSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4696CDBA2FBE42CD00D6DBF6 /* XCRemoteSwiftPackageReference "realm-swift" */;
+			productName = RealmSwift;
+		};
+		E50000000000000000000005 /* RealmSwift */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 4696CDBA2FBE42CD00D6DBF6 /* XCRemoteSwiftPackageReference "realm-swift" */;
 			productName = RealmSwift;

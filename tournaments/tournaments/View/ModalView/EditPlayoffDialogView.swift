@@ -10,14 +10,15 @@ import SwiftUI
 /// Adds the result of one match to a playoff series.
 struct EditPlayoffDialogView: View {
     @Environment(\.dismiss) private var dismiss
+    let tournament: Tournament
     let match: TournamentMatch
-    /// Length of the series, for example 3, 5 or 7.
-    let playOffMatches: Int
-    let onSave: (TournamentMatch, Int, Int, String, Int, Bool) -> Void
+    let onSave: (MatchResult) -> Void
     @State private var player1Score = 0
     @State private var player2Score = 0
+    @State private var date = Date()
+    @State private var confirmsLostResults = false
 
-    private var winsNeeded: Int { playOffMatches / 2 + 1 }
+    private var winsNeeded: Int { (tournament.playOFFMatches ?? 3) / 2 + 1 }
     private var isDecided: Bool { max(match.player1Score, match.player2Score) >= winsNeeded }
 
     var body: some View {
@@ -41,20 +42,42 @@ struct EditPlayoffDialogView: View {
                         ScoreControl(player: match.player1, score: $player1Score, leads: player1Score >= player2Score)
                         ScoreControl(player: match.player2, score: $player2Score, leads: player2Score >= player1Score)
                     }
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                        .font(.headline)
+                        .card(padding: 16)
                     Button("Save match", action: save)
                         .buttonStyle(PrimaryButtonStyle(fullWidth: true))
                         .disabled(player1Score == player2Score)
                 }
+                if let shorter = MatchResult.removingLastMatch(from: match) {
+                    Button("Remove last match", systemImage: "arrow.uturn.backward") {
+                        if tournament.clearsLaterResults(match, saving: shorter) {
+                            confirmsLostResults = true
+                        } else {
+                            removeLastMatch()
+                        }
+                    }
+                    .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                }
             }
         }
+        .lostResultsAlert(isPresented: $confirmsLostResults, onConfirm: removeLastMatch)
+    }
+
+    private func removeLastMatch() {
+        guard let shorter = MatchResult.removingLastMatch(from: match) else { return }
+        onSave(shorter)
+        dismiss()
     }
 
     private func save() {
         let results = (match.setsString ?? "") + "\(player1Score):\(player2Score);"
-        onSave(match,
-               match.player1Score + (player1Score > player2Score ? 1 : 0),
-               match.player2Score + (player2Score > player1Score ? 1 : 0),
-               results, 0, false)
+        onSave(MatchResult(
+            score1: match.player1Score + (player1Score > player2Score ? 1 : 0),
+            score2: match.player2Score + (player2Score > player1Score ? 1 : 0),
+            sets: results,
+            date: date
+        ))
         dismiss()
     }
 }

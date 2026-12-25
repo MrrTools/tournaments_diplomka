@@ -30,6 +30,7 @@ struct NewTournamentView: View {
     @State private var photoRequest: PhotoRequest?
     /// Errors are shown only after the user tries to continue.
     @State private var showErrors = false
+    @State private var saveFailed = false
 
     init(viewModel: @autoclosure @escaping () -> NewTournamentViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel())
@@ -66,6 +67,11 @@ struct NewTournamentView: View {
                 viewModel.select(type: "Group Stage and KO"); viewModel.setPlayerCount(8)
                 step = demo == "players" ? .players : .details
             }
+        }
+        .alert("The tournament could not be created", isPresented: $saveFailed) {
+            Button("OK") {}
+        } message: {
+            Text("Check the format and the number of players, then try again.")
         }
         .sheet(item: $photoRequest) { request in
             ImagePicker(
@@ -130,8 +136,11 @@ struct NewTournamentView: View {
         if let next = Step(rawValue: step.rawValue + 1) {
             move(to: next)
         } else {
-            viewModel.saveTournament()
-            dismiss()
+            if viewModel.saveTournament() {
+                dismiss()
+            } else {
+                saveFailed = true
+            }
         }
     }
 

@@ -30,6 +30,9 @@ class TournamentMatch: Object, ObjectKeyIdentifiable {
     @Persisted var rematchFlag: Int = 0
     @Persisted var isPlayed: Bool = false
     @Persisted var isRematchPlayed: Bool = false
+    @Persisted var rematchDate: Date?
+    /// Player (1 or 2) chosen to advance from a level knockout match, 0 when there is none.
+    @Persisted var tiebreakWinner: Int = 0
     
     
     convenience init(player1: Player?, player2: Player?, player1Score: Int = 0, player2Score: Int = 0, setsString: String?, fixturesRound: Int = 0, matchDate: Date = Date(), tournament: Tournament?, matchIndex: Int = 0, rematchFlag: Int = 0, player1ScoreRematch: Int = 0, player2ScoreRematch: Int = 0, groupIndex: Int = 0) {

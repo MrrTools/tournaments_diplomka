@@ -45,7 +45,12 @@ struct MatchesView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             Group {
                 if match.isPlayed {
-                    Text("\(match.player1Score) : \(match.player2Score)").font(.display(28))
+                    VStack(spacing: 2) {
+                        Text("\(match.player1Score) : \(match.player2Score)").font(.display(28))
+                        Text(match.matchDate, format: .dateTime.day().month())
+                            .font(.caption)
+                            .foregroundStyle(Theme.muted)
+                    }
                 } else {
                     Text("Enter score")
                         .font(.subheadline.bold())

@@ -10,13 +10,13 @@ import RealmSwift
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    private let settings: TournamentSettings
+    private let onSave: (_ win: Int, _ draw: Int, _ loss: Int) -> Void
     @State private var winPoints: Int
     @State private var losePoints: Int
     @State private var drawPoints: Int
 
-    init(settings: TournamentSettings) {
-        self.settings = settings
+    init(settings: TournamentSettings, onSave: @escaping (_ win: Int, _ draw: Int, _ loss: Int) -> Void) {
+        self.onSave = onSave
         _winPoints = State(initialValue: settings.winPoints)
         _losePoints = State(initialValue: settings.losePoints)
         _drawPoints = State(initialValue: settings.drawPoints)
@@ -33,7 +33,7 @@ struct SettingsView: View {
                     row("Loss", $losePoints)
                 }
                 .card()
-                Text("Used for results you enter from now on.")
+                Text("Also applies to the results already entered.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
                 Button("Save", action: save)
@@ -54,11 +54,7 @@ struct SettingsView: View {
     }
 
     private func save() {
-        RealmManager.safeWrite(RealmManager.shared.realm, operation: "saveSettings") {
-            settings.winPoints = winPoints
-            settings.losePoints = losePoints
-            settings.drawPoints = drawPoints
-        }
+        onSave(winPoints, drawPoints, losePoints)
         dismiss()
     }
 }
