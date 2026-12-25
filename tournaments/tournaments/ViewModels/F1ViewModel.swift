@@ -246,6 +246,22 @@ class F1ViewModel: ObservableObject {
         }
     }
     
+    /// Saves the finishing order of one race. Retired drivers get no position and no points.
+    func saveRaceOrder(finishers: [F1Race], retired: [F1Race]) {
+        RealmManager.safeWrite(realm, operation: "saveRaceOrder") {
+            for (index, race) in finishers.enumerated() {
+                race.position = index + 1
+                race.finished = String(index + 1)
+            }
+            for race in retired {
+                race.position = nil
+                race.finished = "DNF"
+            }
+        }
+        loadRaces()
+        updateStandings()
+    }
+
     func updateRace(_ race: F1Race,
                     position: Int? = nil,
                     pitStops: Int? = nil,

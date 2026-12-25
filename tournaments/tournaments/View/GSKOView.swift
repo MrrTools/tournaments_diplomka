@@ -2,203 +2,79 @@ import SwiftUI
 import RealmSwift
 
 struct GSKOView: View {
+    @StateObject private var gskoVM: GSKOViewModel
+
+    init(gskoVM: @autoclosure @escaping () -> GSKOViewModel) {
+        _gskoVM = StateObject(wrappedValue: gskoVM())
+    }
+
+    var body: some View {
+        GSKOContent(gskoVM: gskoVM, viewModel: gskoVM.viewModel)
+    }
+}
+
+private struct GSKOContent: View {
     @ObservedObject var gskoVM: GSKOViewModel
     @ObservedObject var viewModel: TournamentGenerateModel
-    
-    let numberOfGroups: Int
-    @State private var selectedTabIndex = 0
-    @State private var showScoreDialog = false
-    @State private var selectedMatch: TournamentMatch?
+    @State private var scoreTarget: ScoreTarget?
     @State private var showSettings = false
-    @State private var rematchFlag = 0
-    @State private var koFlag = false
-    
+
+    private var tournament: Tournament { viewModel.tournament }
+    private var group: Int { gskoVM.selectedGroupIndex + 1 }
+
     var body: some View {
-        ZStack {
-            TournamentBackgroundView(backgroundImageData: viewModel.tournament.backgroundImageData)
-
-            // Content
-            VStack(spacing: 16) {
-                tournamentHeader
-
-                if gskoVM.showHideComponets {
-                    stagePicker
-                }
-
-                if gskoVM.showKnockoutStage {
-                    SingleEliminationView(viewModel: gskoVM.viewModel)
-                        .transition(.opacity)
-                } else {
-                    groupStageView
-                }
-            }
-            .padding(.bottom)
-        }
-        .navigationTitle("Group Stage")
-        .onAppear {
-            loadData()
-        }
-        .onDisappear {
-            // Pri opustení view resetujeme na group stage
-            // Aby sa pri návrate vždy zobrazila group stage (ak KO neexistuje)
-            if !viewModel.matches.contains(where: { $0.groupIndex == 0 }) {
-                gskoVM.showKnockoutStage = false
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            settingsSheet
-        }
-        .sheet(isPresented: Binding(
-            get: { showScoreDialog && selectedMatch != nil },
-            set: { showScoreDialog = $0 }
-        )) {
-            scoreEditSheet
-        }
-    }
-    
-    private var tournamentHeader: some View {
-        VStack {
-            Text(gskoVM.viewModel.tournament.name)
-                .font(.largeTitle)
-                .bold()
-                .padding(.top)
-            
-            HStack {
-                Spacer()
-                Button(action: { showSettings.toggle() }) {
-                    Image(systemName: "gearshape.fill")
-                        .resizable()
-                        .frame(width: 24, height: 24)
-                        .padding()
-                }
-            }
-            .padding(.trailing)
-        }
-    }
-    
-    private var stagePicker: some View {
-        Picker("Stage", selection: $gskoVM.showKnockoutStage) {
-            Text("Group Stage").tag(false)
-            Text("Knockout Stage").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal)
-    }
-    
-    private var groupStageView: some View {
         VStack(spacing: 16) {
-            Picker("Skupina", selection: $gskoVM.selectedGroupIndex) {
-                ForEach(0..<numberOfGroups, id: \.self) { index in
-                    Text("Group \(Character(UnicodeScalar(65 + index)!))")
-                        .tag(index)
+            if gskoVM.showHideComponets {
+                Picker("Stage", selection: $gskoVM.showKnockoutStage) {
+                    Text("Group Stage").tag(false)
+                    Text("Knockout Stage").tag(true)
                 }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 480)
             }
-            .pickerStyle(.menu)
-            .padding(.horizontal)
-            .onChange(of: gskoVM.selectedGroupIndex) { newIndex in
-                gskoVM.viewModel.selectedGroupIndex = newIndex
-                gskoVM.filterData()
-            }
-            
-            Picker("", selection: $selectedTabIndex) {
-                Text("Table").tag(0)
-                Text("Matches").tag(1)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .onChange(of: selectedTabIndex) { _ in
-                // Data is already loaded in onAppear
-            }
-            
-            TabView(selection: $selectedTabIndex) {
-                groupTableView.tag(0)
-                matchesListView.tag(1)
-            }
-            .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-            .frame(height: 500)
-            
-            Spacer()
-        }
-    }
-    
-    private var groupTableView: some View {
-        VStack(spacing: 0) {
-            LeaderBoardView(
-                table: gskoVM.filteredTable,
-                viewModel: gskoVM.viewModel
-            )
-            .frame(minHeight: 300)
-            
-            if !gskoVM.showHideComponets {
-                Button(action: {
-                    gskoVM.proceedAfterAllResults()
-                }) {
-                    Text("Knockout Stage")
-                        .font(.headline)
-                        .padding()
-                        .frame(maxWidth: 200)
-                        .background(Color.purple)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
-                }
-                .padding(.vertical, 16)
-                .disabled(!gskoVM.allResultsFilled)
-                .opacity(gskoVM.allResultsFilled ? 1.0 : 0.5)
+            if gskoVM.showKnockoutStage {
+                BracketView(viewModel: viewModel) { scoreTarget = $0 }
+            } else {
+                groupStage
             }
         }
-    }
-    
-    private var matchesListView: some View {
-        MatchesView(
-            viewModel: gskoVM.viewModel,
-            showScoreDialog: $showScoreDialog,
-            selectedMatch: $selectedMatch
-        )
-    }
-    
-    private var settingsSheet: some View {
-        if let settings = viewModel.tournament.settings.first {
-            return AnyView(
-                SettingsView(settings: settings, isPresented: $showSettings)
-                    .background(Color.clear)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            )
-        } else {
-            return AnyView(EmptyView())
+        .tournamentScreen(tournament, scoreTarget: $scoreTarget, showSettings: $showSettings,
+                          onSave: viewModel.updateMatchScore)
+        .onAppear {
+            gskoVM.checkIfKnockoutStageExists()
+            gskoVM.showKnockoutStage = gskoVM.showHideComponets
         }
     }
-    
-    private var scoreEditSheet: some View {
-        if let match = selectedMatch {
-            return AnyView(
-                EditModalDialogView(
-                    match: match,
-                    isPresented: $showScoreDialog,
-                    rematchFlag: rematchFlag,
-                    koFlag: koFlag,
-                    onSave: viewModel.updateMatchScore
+
+    private var groupStage: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 16) {
+                ChipBar(
+                    items: (0..<(tournament.numberOfGroups ?? 4)).map { ($0, "Group \(Self.letter($0))") },
+                    selection: $gskoVM.selectedGroupIndex
                 )
-                .background(Color.clear)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            )
-        } else {
-            return AnyView(EmptyView())
+                if !gskoVM.showHideComponets {
+                    Button("Start knockout stage") { gskoVM.proceedAfterAllResults() }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(!gskoVM.allResultsFilled)
+                }
+            }
+            TwoPane(leadingTitle: "Table", trailingTitle: "Matches") {
+                LeaderBoardView(
+                    table: viewModel.table.filter { $0.groupIndex == group },
+                    viewModel: viewModel,
+                    advancing: tournament.numberOfAdvancePlayers
+                )
+            } trailing: {
+                MatchesView(viewModel: viewModel, matches: viewModel.matches.filter { $0.groupIndex == group }) {
+                    scoreTarget = ScoreTarget(match: $0)
+                }
+                .id(group)
+            }
         }
     }
-    
-    private func loadData() {
-        // Najprv načítame dáta z databázy
-        viewModel.loadMatches()
-        viewModel.loadTable()
 
-        // Potom skontrolujeme stav KO stage
-        gskoVM.checkIfKnockoutStageExists()
-        gskoVM.filterData()
-
-        // Nastavíme showKnockoutStage podľa toho, či KO zápasy existujú
-        // Ak KO zápasy existujú → zobraz KO stage
-        // Ak neexistujú → zobraz group stage
-        let koMatchesExist = viewModel.matches.contains(where: { $0.groupIndex == 0 })
-        gskoVM.showKnockoutStage = koMatchesExist
+    private static func letter(_ index: Int) -> String {
+        UnicodeScalar(65 + index).map { String(Character($0)) } ?? String(index + 1)
     }
 }

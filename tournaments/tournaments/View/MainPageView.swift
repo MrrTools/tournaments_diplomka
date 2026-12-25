@@ -8,101 +8,211 @@ import RealmSwift
 
 struct MainPageView: View {
     @StateObject private var viewModel: MainPageViewModel
-    @ObservedObject private var authService = AuthService.shared
-    @State private var navigateToLogin = false
-    let showPublicTournaments: Bool
-    
-    init(showPublicTournaments: Bool = false) {
-        self.showPublicTournaments = showPublicTournaments
+    @State private var tournamentToDelete: Tournament?
+    private let onLogout: () -> Void
+
+    init(showPublicTournaments: Bool = false, onLogout: @escaping () -> Void = {}) {
+        self.onLogout = onLogout
         _viewModel = StateObject(wrappedValue: MainPageViewModel(showPublicTournaments: showPublicTournaments))
     }
-    
+
+    private var tournaments: [Tournament] {
+        viewModel.tournaments.sorted { $0.createdDate > $1.createdDate }
+    }
+
     var body: some View {
         NavigationStack {
-            VStack {
-                HStack {
-                    Text("Tournament Management")
-                        .font(.title2)
-                        .bold()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    
-                    Spacer()
-                    
-                    Button(action: {
-                        AuthService.shared.logout()
-                        navigateToLogin = true
-                    }) {
-                        Image(systemName: "power")
-                            .font(.title2)
-                            .padding()
-                            .foregroundColor(.white)
-                            .background(Color.purple)
-                            .clipShape(Circle())
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                
-                HStack {
-                    Spacer()
-                    NavigationLink(destination: NewTournamentView(viewModel: NewTournamentViewModel(onSave: {
-                        viewModel.loadTournaments()
-                    }))) {
-                        Image(systemName: "plus")
-                            .font(.title)
-                            .padding()
-                            .foregroundColor(.white)
-                            .background(Color.purple)
-                            .clipShape(Circle())
-                    }
-                    Spacer()
-                }
-                .padding()
-                
-                List {
-                    ForEach(viewModel.tournaments, id: \.id) { tournament in
-                        NavigationLink(destination: viewModel.destinationView(for: tournament)) {
-                            VStack(alignment: .leading) {
-                                Text(tournament.name)
-                                    .font(.title)
-                                Text(tournament.sport)
-                                    .font(.subheadline)
-                                    .foregroundColor(.gray)
-                                Text("Type: \(tournament.type)")
-                                    .font(.subheadline)
-                                    .foregroundColor(.gray)
-                                Text("Owner: \(tournament.owner)")
-                                    .font(.subheadline)
-                                    .foregroundColor(.gray)
-                                Text("Created Date: \(tournament.createdDate.formatted(.dateTime.day().month().year().hour().minute()))")
-                                    .font(.subheadline)
-                                    .foregroundColor(.gray)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    header
+
+                    if tournaments.isEmpty {
+                        emptyState
+                    } else {
+                        if let current = tournaments.first(where: { $0.nextMatch != nil }) {
+                            NavigationLink { viewModel.destinationView(for: current) } label: {
+                                NextMatchBanner(tournament: current)
                             }
-                            .padding()
-                            .cornerRadius(8)
+                            .buttonStyle(.plain)
                         }
-                    }
-                    .onDelete { indexSet in
-                        indexSet.forEach { index in
-                            let tournament = viewModel.tournaments[index]
-                            viewModel.deleteTournament(tournament: tournament)
+                        Text("All tournaments").font(.title2.bold())
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 18)], spacing: 18) {
+                            ForEach(tournaments, id: \._id) { tournament in
+                                NavigationLink { viewModel.destinationView(for: tournament) } label: {
+                                    TournamentCard(tournament: tournament)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Delete tournament", systemImage: "trash", role: .destructive) {
+                                        tournamentToDelete = tournament
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                
-                Spacer()
+                .padding(28)
             }
-            .background(Color.black.opacity(0.9))
-            .foregroundColor(.white)
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                viewModel.loadTournaments()
-            }
-            .navigationDestination(isPresented: $navigateToLogin) {
-                LoginView()
-                    .navigationBarBackButtonHidden(true)
+            .background(Theme.background)
+            .foregroundStyle(.white)
+            .toolbar(.hidden, for: .navigationBar)
+            .onAppear { viewModel.loadTournaments() }
+            .alert("Delete this tournament?", isPresented: Binding(
+                get: { tournamentToDelete != nil },
+                set: { if !$0 { tournamentToDelete = nil } }
+            ), presenting: tournamentToDelete) { tournament in
+                Button("Delete", role: .destructive) { viewModel.deleteTournament(tournament: tournament) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("All its matches and results will be deleted.")
             }
         }
+    }
+
+    private var newTournamentLink: some View {
+        NavigationLink {
+            NewTournamentView(viewModel: NewTournamentViewModel(onSave: { viewModel.loadTournaments() }))
+        } label: {
+            Label("New tournament", systemImage: "plus")
+        }
+        .buttonStyle(PrimaryButtonStyle())
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            Text("Tournaments")
+                .font(.display(46))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Spacer()
+            newTournamentLink
+            Button {
+                AuthService.shared.logout()
+                onLogout()
+            } label: {
+                Image(systemName: "power")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityLabel("Log out")
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 72))
+                .foregroundStyle(Theme.accent)
+            Text("No tournaments yet").font(.title.bold())
+            Text("Pick a sport and a format, add players and start playing.")
+                .foregroundStyle(Theme.muted)
+            newTournamentLink
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 90)
+    }
+}
+
+private struct NextMatchBanner: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let tournament: Tournament
+
+    var body: some View {
+        let layout = horizontalSizeClass == .regular
+            ? AnyLayout(HStackLayout(spacing: 32))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+        layout {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Next match").font(.headline)
+                Text(tournament.name)
+                    .font(.display(40))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text(tournament.sport + ", " + Labels.formatName(tournament.type))
+                Text("Continue")
+                    .font(.headline)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 26)
+                    .frame(minHeight: 48)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.top, 10)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let match = tournament.nextMatch {
+                HStack(spacing: 0) {
+                    VStack(spacing: 12) {
+                        player(match.player1)
+                        player(match.player2)
+                    }
+                    .frame(maxWidth: 280)
+                    PairConnector()
+                        .stroke(.white, lineWidth: 4)
+                        .frame(width: 40, height: 72)
+                    Image(systemName: "trophy.fill")
+                        .font(.system(size: 60))
+                        .padding(.leading, 16)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(26)
+        .background(Color(red: 0.42, green: 0.16, blue: 0.62), in: RoundedRectangle(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func player(_ player: Player?) -> some View {
+        HStack(spacing: 12) {
+            PlayerAvatar(name: player?.name ?? "", photoData: player?.photoData)
+            Text(player?.name ?? "TBD")
+                .font(.display(26))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 60)
+        .background(.black, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct TournamentCard: View {
+    let tournament: Tournament
+
+    var body: some View {
+        let progress = tournament.progress
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                Image(systemName: Labels.sportIcon(tournament.sport))
+                    .font(.title2)
+                    .frame(width: 52, height: 52)
+                    .background(Theme.accent.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tournament.name).font(.title3.bold()).lineLimit(1)
+                    Text(Labels.formatName(tournament.type))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
+            }
+            SegmentedProgress(played: progress.played, total: progress.total)
+            HStack {
+                Text(tournament.type == "Championship"
+                     ? "\(progress.played) of \(progress.total) races"
+                     : "\(progress.played) of \(progress.total) matches")
+                Spacer()
+                Text(tournament.owner).lineLimit(1)
+                Text(tournament.createdDate.formatted(date: .abbreviated, time: .omitted))
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.muted)
+        }
+        .card()
+        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
     }
 }

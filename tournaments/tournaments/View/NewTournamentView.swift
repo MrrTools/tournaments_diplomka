@@ -1,402 +1,390 @@
+//
+//  NewTournamentView.swift
+//  tournaments
+//
+
 import SwiftUI
 
 struct NewTournamentView: View {
-    @ObservedObject var viewModel: NewTournamentViewModel
-    
-    @State private var showImagePicker = false
-    @State private var selectedPlayerIndex: Int? = nil
-    @State private var showBackgroundImagePicker = false
+    private enum Step: Int, CaseIterable {
+        case format, players, details
 
-    @Environment(\.presentationMode) var presentationMode
-    
-    // Možné počty hráčov podľa typu turnaja
-    let eliminationPlayerCounts = [2, 4, 8, 16, 32, 64]
-    let groupStageKO = [4, 8, 16, 32, 64]
-    let playOffNHL = [2, 4, 8, 16]
-    
-    // Chybové zprávy
-    @State private var nameError: String?
-    @State private var ownerError: String?
-    @State private var sportError: String?
-    @State private var typeError: String?
-    @State private var playersErrors: [Int: String] = [:]
-    @State private var f1TeamsError: [Int: String] = [:]
-    
-    // Pre jednoduchosť extrahujeme dostupné možnosti do computed property
-    var availableCounts: [Int] {
-        switch viewModel.selectedType {
-        case "Group Stage and KO":
-            return groupStageKO
-        case "Playoff":
-            return playOffNHL
-        case "Single Elimination", "Double Elimination", "Loser Bracket":
-            return eliminationPlayerCounts
-        default:
-            return Array(2...64)
+        var title: String {
+            switch self {
+            case .format: return "Format"
+            case .players: return "Players"
+            case .details: return "Details"
+            }
         }
     }
-    
+
+    private struct PhotoRequest: Identifiable {
+        let id = UUID()
+        let playerIndex: Int?   // nil means the tournament background
+        let source: UIImagePickerController.SourceType
+    }
+
+    @StateObject private var viewModel: NewTournamentViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var step = Step.format
+    @State private var photoRequest: PhotoRequest?
+    /// Errors are shown only after the user tries to continue.
+    @State private var showErrors = false
+
+    init(viewModel: @autoclosure @escaping () -> NewTournamentViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+    }
+
+    private var isChampionship: Bool { viewModel.selectedType == "Championship" }
+    private var playerCount: Int { Int(viewModel.numberOfPlayers) }
+
     var body: some View {
-        VStack {
-            Text("Create Tournament")
-                .font(.largeTitle)
-                .bold()
-                .padding()
-            
-            Form {
-                tournamentNameSection
-                tournamentOwnerSection
-                sportSection
-                if viewModel.selectedSport != nil {
-                    tournamentTypeSection
+        VStack(spacing: 0) {
+            stepBar
+            ScrollView {
+                Group {
+                    switch step {
+                    case .format: formatStep
+                    case .players: playersStep
+                    case .details: detailsStep
+                    }
                 }
-                if viewModel.selectedType == "Round Robin" || viewModel.selectedType == "Group Stage and KO" {
-                    riposeMatchesSection
-                } else if viewModel.selectedType == "Championship" {
-                    racesSection
-                } else if viewModel.selectedType == "Playoff" {
-                    playoffSection
-                }
-                playersCountSection
-                if  viewModel.selectedType == "Group Stage and KO" {
-                    groupStageSection
-                }
-                playersSection
-                photoSection
-                backgroundImageSection
+                .frame(maxWidth: 1000, alignment: .leading)
+                .padding(28)
+                .frame(maxWidth: .infinity)
             }
-            .padding()
-            
-            createTournamentButton
+            .id(step)
+            footer
         }
-        .background(Color.black.opacity(0.9))
-        .foregroundColor(.white)
-        .sheet(isPresented: $showImagePicker) {
-            if let selectedIndex = selectedPlayerIndex {
-                ImagePicker(
-                    selectedImage: $viewModel.playerPhotos[selectedIndex],
-                    sourceType: .camera
-                )
-            }
+        .background(Theme.background)
+        .foregroundStyle(.white)
+        .navigationTitle("New tournament")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if viewModel.selectedSport == nil { viewModel.select(sport: "Football") }
         }
-        .sheet(isPresented: $showBackgroundImagePicker) {
+        .sheet(item: $photoRequest) { request in
             ImagePicker(
-                selectedImage: $viewModel.backgroundImage,
-                sourceType: .photoLibrary
+                selectedImage: request.playerIndex.map { $viewModel.playerPhotos[$0] } ?? $viewModel.backgroundImage,
+                sourceType: request.source
             )
         }
     }
-    
-    // MARK: - Form Sections
-    
-    private var tournamentNameSection: some View {
-        Section(header: Text("Tournament Name")) {
-            TextField("Tournament Name", text: $viewModel.tournamentName)
-                .textFieldStyle(RoundedBorderTextFieldStyle())
-            if let nameError = nameError {
-                Text(nameError)
-                    .foregroundColor(.red)
-                    .font(.caption)
-            }
-        }
-    }
-    
-    private var tournamentOwnerSection: some View {
-        Section(header: Text("Tournament Owner")) {
-            TextField("Tournament Owner", text: $viewModel.owner)
-                .textFieldStyle(RoundedBorderTextFieldStyle())
-            if let ownerError = ownerError {
-                Text(ownerError)
-                    .foregroundColor(.red)
-                    .font(.caption)
-            }
-        }
-    }
-    
-    private var sportSection: some View {
-        Section(header: Text("Sport")) {
-            Picker("Sport", selection: $viewModel.selectedSport) {
-                Text("Pick up Sport").tag(String?.none)
-                ForEach(viewModel.sportTypes.keys.sorted(), id: \.self) { sport in
-                    Text(sport).tag(String?.some(sport))
+
+    // MARK: - Steps and footer
+
+    private var stepBar: some View {
+        HStack(spacing: 12) {
+            ForEach(Step.allCases, id: \.self) { item in
+                VStack(alignment: .leading, spacing: 8) {
+                    Capsule()
+                        .fill(item.rawValue <= step.rawValue ? Theme.accent : Theme.raised)
+                        .frame(height: 5)
+                    Text(item.title)
+                        .font(.subheadline.weight(item == step ? .bold : .regular))
+                        .foregroundStyle(item == step ? .white : Theme.muted)
                 }
-            }
-            .pickerStyle(.navigationLink)
-            if let sportError = sportError {
-                Text(sportError)
-                    .foregroundColor(.red)
-                    .font(.caption)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(item == step ? .isSelected : [])
             }
         }
-    }
-    
-    private var tournamentTypeSection: some View {
-        Section(header: Text("Tournament type")) {
-            Picker("Type", selection: $viewModel.selectedType) {
-                Text("Pick up Tournament Type").tag(String?.none)
-                if let selectedSport = viewModel.selectedSport {
-                    ForEach(viewModel.sportTypes[selectedSport] ?? [], id: \.self) { type in
-                        Text(type).tag(type)
-                    }
-                }
-            }
-            .pickerStyle(.navigationLink)
-            if let typeError = typeError {
-                Text(typeError)
-                    .foregroundColor(.red)
-                    .font(.caption)
-            }
-        }
-    }
-    
-    private var riposeMatchesSection: some View {
-        Group {
-            Toggle(isOn: $viewModel.riposeMateches) {
-                Text("Ripose Matches")
-            }
-            if viewModel.selectedType == "Group Stage and KO" {
-                Toggle(isOn: $viewModel.riposeFinal) {
-                    Text("Two Legs Final")
-                }
-                Toggle(isOn: $viewModel.riposeKnockOut) {
-                    Text("Two Legs in Knock Out Stage")
-                }
-            }
-        }
-    }
-    
-    private var racesSection: some View {
-        Section(header: Text("Number of races")) {
-            VStack {
-                Slider(
-                    value: $viewModel.numberOfRaces,
-                    in: 3...30,
-                    step: 1,
-                    onEditingChanged: { editing in
-                        viewModel.isEditing = editing
-                    }
-                )
-                Text("Number of races: \(Int(viewModel.numberOfRaces))")
-                    .foregroundColor(viewModel.isEditing ? .red : .purple)
-            }
-        }
-    }
-    
-    private var playoffSection: some View {
-        Section(header: Text("Number of Matches")) {
-            Picker("Number of Matches", selection: $viewModel.playOFFMatches) {
-                ForEach([3, 5, 7], id: \.self) { value in
-                    Text("\(value)").tag(value)
-                }
-            }
-            .pickerStyle(SegmentedPickerStyle())
-        }
-    }
-    
-    private var playersCountSection: some View {
-        Section(header: Text("Number of Players")) {
-            VStack {
-                Slider(
-                    value: Binding(
-                        get: { Double(viewModel.numberOfPlayers) },
-                        set: { newValue in
-                            let newIntValue = Int(newValue)
-                            if availableCounts.contains(newIntValue) {
-                                viewModel.numberOfPlayers = Double(newIntValue)
-                            } else if let closest = availableCounts.min(by: { abs($0 - newIntValue) < abs($1 - newIntValue) }) {
-                                viewModel.numberOfPlayers = Double(closest)
-                            }
-                        }
-                    ),
-                    in: Double(availableCounts.first ?? 2)...Double(availableCounts.last ?? 64),
-                    step: 1
-                )
-                Text("Number of Players: \(Int(viewModel.numberOfPlayers))")
-                    .foregroundColor(viewModel.isEditing ? .red : .purple)
-            }
-        }
-    }
-    
-    // Sekcia pre Group Stage and KO – používa computed properties z view modelu
-    private var groupStageSection: some View {
-        Section(header: Text("Group Stage Settings")) {
-            Picker("Teams per Group", selection: $viewModel.numberOfGroupPlayers) {
-                ForEach(viewModel.teamsPerGroupOptions, id: \.self) { option in
-                    Text("\(option)").tag(option)
-                }
-            }
-            .pickerStyle(.menu)
-            
-            Picker("Advancing Teams", selection: $viewModel.numberOfAdvancePlayers) {
-                ForEach(viewModel.advancingOptions, id: \.self) { option in
-                    Text("\(option)").tag(option)
-                }
-            }
-            .pickerStyle(.menu)
-        }
-    }
-    
-    private var playersSection: some View {
-        Section(header: Text("Players")) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 10) {
-                ForEach(0..<Int(viewModel.numberOfPlayers), id: \.self) { index in
-                    VStack {
-                        HStack {
-                            if let image = viewModel.playerPhotos[index] {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .frame(width: 30, height: 30)
-                                    .clipShape(Circle())
-                            } else {
-                                Image(systemName: "camera")
-                                    .resizable()
-                                    .frame(width: 30, height: 30)
-                                    .foregroundColor(.gray)
-                                    .clipShape(Circle())
-                            }
-                            TextField("Player \(index + 1)", text: $viewModel.players[index])
-                                .textFieldStyle(RoundedBorderTextFieldStyle())
-                                .multilineTextAlignment(.center)
-                            Spacer()
-                            if viewModel.selectedType == "Championship" {
-                                TextField("Team F1", text: $viewModel.f1Teams[index])
-                                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                                    .multilineTextAlignment(.center)
-                            }
-                            Spacer()
-                        }
-                        .padding(.vertical, 6)
-                        
-                        if let error = playersErrors[index] {
-                            Text(error)
-                                .foregroundColor(.red)
-                                .font(.caption)
-                        }
-                        if let error = f1TeamsError[index] {
-                            Text(error)
-                                .foregroundColor(.red)
-                                .font(.caption)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    private var photoSection: some View {
-        Section(header: Text("Add photos")) {
-            HStack {
-                Picker("Select player", selection: $selectedPlayerIndex) {
-                    Text("Select player").tag(Int?.none)
-                    ForEach(0..<Int(viewModel.numberOfPlayers), id: \.self) { index in
-                        Text(viewModel.players[index].isEmpty ? "Player \(index + 1)" : viewModel.players[index])
-                            .tag(Int?.some(index))
-                            .foregroundColor(.purple)
-                    }
-                }
-                .pickerStyle(.menu)
-                Spacer()
-                Button(action: {
-                    if selectedPlayerIndex != nil {
-                        showImagePicker = true
-                    }
-                }) {
-                    Text("Add photo")
-                        .padding(.horizontal)
-                        .padding(.vertical, 10)
-                        .background(Color.purple)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
-                }
-            }
-        }
+        .frame(maxWidth: 1000)
+        .padding(.horizontal, 28)
+        .padding(.top, 16)
     }
 
-    private var backgroundImageSection: some View {
-        Section(header: Text("Tournament Background")) {
-            VStack(spacing: 10) {
-                if let backgroundImage = viewModel.backgroundImage {
-                    Image(uiImage: backgroundImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 150)
-                        .cornerRadius(10)
-                }
-
-                Button(action: {
-                    showBackgroundImagePicker = true
-                }) {
-                    HStack {
-                        Image(systemName: "photo.fill")
-                        Text(viewModel.backgroundImage == nil ? "Select Background Image" : "Change Background Image")
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.purple)
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-                }
+    private var footer: some View {
+        HStack(spacing: 14) {
+            if let previous = Step(rawValue: step.rawValue - 1) {
+                Button("Back") { move(to: previous) }
+                    .buttonStyle(SecondaryButtonStyle())
             }
+            if showErrors, let problem = problem(in: step) {
+                Text(problem).foregroundStyle(.red)
+            }
+            Spacer()
+            Button(step == .details ? "Create tournament" : "Continue", action: proceed)
+                .buttonStyle(PrimaryButtonStyle())
         }
+        .frame(maxWidth: 1000)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface)
     }
 
-    private var createTournamentButton: some View {
-        Button(action: {
-            validateForm()
-        }) {
-            HStack {
-                Text("Create Tournament")
-                Image(systemName: "checkmark.circle")
-            }
-            .padding()
-            .foregroundColor(.white)
-            .background(Color.purple)
-            .cornerRadius(8)
-        }
-        .padding()
+    private func move(to newStep: Step) {
+        showErrors = false
+        step = newStep
     }
-    
-    // MARK: - Validation
-    private func validateForm() {
-        nameError = nil
-        ownerError = nil
-        sportError = nil
-        typeError = nil
-        playersErrors = [:]
-        
-        var isValid = true
-        
-        if viewModel.tournamentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            nameError = "Název turnaje je povinný."
-            isValid = false
+
+    private func proceed() {
+        guard problem(in: step) == nil else {
+            showErrors = true
+            return
         }
-        
-        if viewModel.owner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ownerError = "Jméno majitele je povinné."
-            isValid = false
-        }
-        
-        if viewModel.selectedSport == nil {
-            sportError = "Musíte vybrat sport."
-            isValid = false
-        }
-        
-        if viewModel.selectedType == nil {
-            typeError = "Musíte vybrat typ turnaje."
-            isValid = false
-        }
-        
-        let maxPlayers = Int(viewModel.numberOfPlayers)
-        for i in 0..<maxPlayers {
-            if viewModel.players[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                playersErrors[i] = "Jméno hráče je povinné."
-                isValid = false
-            }
-        }
-        
-        if isValid {
+        if let next = Step(rawValue: step.rawValue + 1) {
+            move(to: next)
+        } else {
             viewModel.saveTournament()
-            presentationMode.wrappedValue.dismiss()
+            dismiss()
         }
+    }
+
+    private func isBlank(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func problem(in step: Step) -> String? {
+        switch step {
+        case .format:
+            return viewModel.selectedType == nil ? "Choose a sport and a format." : nil
+        case .players:
+            if viewModel.players.contains(where: isBlank) { return "Fill in all player names." }
+            if isChampionship && viewModel.f1Teams.contains(where: isBlank) {
+                return "Fill in the team of every driver."
+            }
+            return nil
+        case .details:
+            if isBlank(viewModel.tournamentName) { return "Enter the tournament name." }
+            return isBlank(viewModel.owner) ? "Enter the tournament owner." : nil
+        }
+    }
+
+    // MARK: - Format
+
+    private var formatStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Sport").font(.title2.bold())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 14)], spacing: 14) {
+                ForEach(viewModel.sportTypes.keys.sorted(), id: \.self) { sport in
+                    let selected = viewModel.selectedSport == sport
+                    Button { viewModel.select(sport: sport) } label: {
+                        VStack(spacing: 10) {
+                            Image(systemName: Labels.sportIcon(sport)).font(.system(size: 32))
+                            Text(sport).font(.headline)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 112)
+                        .background(selected ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+
+            Text("Format").font(.title2.bold()).padding(.top, 12)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
+                ForEach(viewModel.sportTypes[viewModel.selectedSport ?? ""] ?? [], id: \.self) { type in
+                    formatCard(type)
+                }
+            }
+        }
+    }
+
+    private func formatCard(_ type: String) -> some View {
+        let selected = viewModel.selectedType == type
+        return Button { viewModel.select(type: type) } label: {
+            HStack(spacing: 18) {
+                Image(systemName: Labels.formatIcon(type))
+                    .font(.system(size: 28))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Labels.formatName(type)).font(.title3.bold())
+                    Text(Labels.formatDescription(type))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 100)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.accent : .clear, lineWidth: 3))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: - Players
+
+    private var playersStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Number of players").font(.title2.bold())
+            ChipBar(
+                items: viewModel.availableCounts.map { ($0, String($0)) },
+                selection: Binding(get: { playerCount }, set: { viewModel.setPlayerCount($0) })
+            )
+
+            HStack {
+                Text("Players").font(.title2.bold())
+                Spacer()
+                Text("Paste names, one per line").font(.subheadline).foregroundStyle(Theme.muted)
+                PasteButton(payloadType: String.self) { texts in
+                    let text = texts.joined(separator: "\n")
+                    Task { @MainActor in fillNames(from: text) }
+                }
+                .tint(Theme.accent)
+            }
+            .padding(.top, 12)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isChampionship ? 400 : 290), spacing: 14)], spacing: 14) {
+                ForEach(0..<playerCount, id: \.self) { index in
+                    playerRow(index)
+                }
+            }
+        }
+    }
+
+    private func playerRow(_ index: Int) -> some View {
+        HStack(spacing: 10) {
+            Menu {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("Take photo", systemImage: "camera") {
+                        photoRequest = PhotoRequest(playerIndex: index, source: .camera)
+                    }
+                }
+                Button("Choose photo", systemImage: "photo") {
+                    photoRequest = PhotoRequest(playerIndex: index, source: .photoLibrary)
+                }
+                if viewModel.playerPhotos[index] != nil {
+                    Button("Remove photo", systemImage: "trash", role: .destructive) {
+                        viewModel.playerPhotos[index] = nil
+                    }
+                }
+            } label: {
+                Group {
+                    if let image = viewModel.playerPhotos[index] {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "camera.fill").foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .background(Theme.accent.opacity(0.45))
+                .clipShape(Circle())
+            }
+            .accessibilityLabel("Photo of player \(index + 1)")
+
+            TextField("Player \(index + 1)", text: text(\.players, at: index))
+                .fieldStyle()
+            if isChampionship {
+                TextField("Team", text: text(\.f1Teams, at: index))
+                    .fieldStyle()
+            }
+        }
+    }
+
+    /// Binding that stays valid while the number of players changes.
+    private func text(_ list: ReferenceWritableKeyPath<NewTournamentViewModel, [String]>, at index: Int) -> Binding<String> {
+        Binding(
+            get: { viewModel[keyPath: list][safe: index] ?? "" },
+            set: { value in
+                if viewModel[keyPath: list].indices.contains(index) { viewModel[keyPath: list][index] = value }
+            }
+        )
+    }
+
+    /// Puts pasted names into the empty places.
+    private func fillNames(from text: String) {
+        var names = text.components(separatedBy: .newlines).filter { !isBlank($0) }[...]
+        for index in viewModel.players.indices where isBlank(viewModel.players[index]) {
+            guard let name = names.popFirst() else { return }
+            viewModel.players[index] = name.trimmingCharacters(in: .whitespaces)
+        }
+    }
+
+    // MARK: - Details
+
+    private var detailsStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 18)], spacing: 18) {
+                labeled("Tournament name") {
+                    TextField("Tournament name", text: $viewModel.tournamentName).fieldStyle()
+                }
+                labeled("Tournament owner") {
+                    TextField("Tournament owner", text: $viewModel.owner).fieldStyle()
+                }
+            }
+            rules
+            background
+        }
+    }
+
+    private func labeled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var rules: some View {
+        switch viewModel.selectedType {
+        case "Round Robin":
+            Toggle("Rematches", isOn: $viewModel.riposeMateches)
+                .card()
+        case "Group Stage and KO":
+            VStack(alignment: .leading, spacing: 18) {
+                labeled("Players in a group") {
+                    ChipBar(
+                        items: viewModel.teamsPerGroupOptions.map { ($0, String($0)) },
+                        selection: Binding(get: { viewModel.numberOfGroupPlayers ?? 2 }, set: { viewModel.setGroupSize($0) })
+                    )
+                }
+                labeled("Advancing from a group") {
+                    ChipBar(
+                        items: viewModel.advancingOptions.map { ($0, String($0)) },
+                        selection: Binding(get: { viewModel.numberOfAdvancePlayers ?? 1 }, set: { viewModel.numberOfAdvancePlayers = $0 })
+                    )
+                }
+                Divider()
+                Toggle("Rematches in groups", isOn: $viewModel.riposeMateches)
+                Toggle("Two legs in the knockout stage", isOn: $viewModel.riposeKnockOut)
+                Toggle("Two legs in the final", isOn: $viewModel.riposeFinal)
+            }
+            .card()
+        case "Playoff":
+            labeled("Matches in a series") {
+                ChipBar(
+                    items: [3, 5, 7].map { ($0, "Best of \($0)") },
+                    selection: Binding(get: { viewModel.playOFFMatches ?? 3 }, set: { viewModel.playOFFMatches = $0 })
+                )
+            }
+            .card()
+        case "Championship":
+            Stepper(value: $viewModel.numberOfRaces, in: 3...30) {
+                Text("Number of races: \(Int(viewModel.numberOfRaces))").font(.headline)
+            }
+            .card()
+        default:
+            EmptyView()
+        }
+    }
+
+    private var background: some View {
+        HStack(spacing: 18) {
+            if let image = viewModel.backgroundImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 150, height: 96)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Background picture").font(.headline)
+                Text("Shown behind the tables and matches. Optional.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+            Button(viewModel.backgroundImage == nil ? "Choose" : "Change") {
+                photoRequest = PhotoRequest(playerIndex: nil, source: .photoLibrary)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+        .card()
     }
 }

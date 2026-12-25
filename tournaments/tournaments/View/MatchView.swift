@@ -6,63 +6,69 @@
 
 import SwiftUI
 
+/// Matches of a league or a group, one round at a time.
 struct MatchesView: View {
     @ObservedObject var viewModel: TournamentGenerateModel
-    @Binding var showScoreDialog: Bool
-    @Binding var selectedMatch: TournamentMatch?
-    
+    let matches: [TournamentMatch]
+    let onEdit: (TournamentMatch) -> Void
+
+    private var rounds: [Int] {
+        Set(matches.map { $0.fixturesRound }).sorted()
+    }
+
     var body: some View {
-        VStack {
-            Picker("Rounds", selection: $viewModel.selectedRound) {
-                ForEach(1...max(1, viewModel.numberOfRounds), id: \.self) { round in
-                    Text("Round \(round)").tag(round)
-                }
-            }
-            .pickerStyle(.menu)
-            .padding()
-            
-            List {
-                ForEach(viewModel.matchesForSelectedRound, id: \.id) { match in
-                    HStack {
-                        Text(match.player1?.name ?? "TBD")
-                            .font(.headline)
-                            .frame(minWidth: 100, alignment: .leading)
-                            .foregroundColor(.white)
-                        Spacer()
-                        Button(action: {
-                            selectedMatch = match
-                            showScoreDialog = true
-                        }) {
-                            HStack(spacing: 8) {
-                                // Indikátor pre prvý zápas
-                                Image(systemName: match.isPlayed ? "checkmark.square.fill" : "square")
-                                    .foregroundColor(match.isPlayed ? .purple : .gray)
-                                
-                                Text("\(match.player1Score) - \(match.player2Score)")
-                                    .font(.subheadline)
-                            }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 20)
-                            .background(match.isPlayed ? Color.purple.opacity(0.3) : Color.gray.opacity(0.3))
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
-                        }
-                        Spacer()
-                        Text(match.player2?.name ?? "TBD")
-                            .font(.headline)
-                            .frame(minWidth: 100, alignment: .trailing)
-                            .foregroundColor(.white)
+        VStack(alignment: .leading, spacing: 14) {
+            ChipBar(items: rounds.map { ($0, "Round \($0)") }, selection: $viewModel.selectedRound)
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(matches.filter { $0.fixturesRound == viewModel.selectedRound }, id: \._id) { match in
+                        Button { onEdit(match) } label: { row(match) }
+                            .buttonStyle(.plain)
                     }
-                    .padding(.vertical, 5)
-                    .background(match.isPlayed ? Color.purple.opacity(0.15) : Color.gray.opacity(0.1))
-                    .cornerRadius(8)
                 }
-                .listRowBackground(Color.clear)
             }
-            .padding(.horizontal)
         }
-        .onAppear {
-            print("Match View for Group")
+        .onAppear(perform: showCurrentRound)
+    }
+
+    /// Opens the first round that still has a match to play.
+    private func showCurrentRound() {
+        let open = matches.filter { !$0.isPlayed }.map { $0.fixturesRound }.min()
+        if let round = open ?? rounds.last { viewModel.selectedRound = round }
+    }
+
+    private func row(_ match: TournamentMatch) -> some View {
+        let firstWon = match.isPlayed && match.player1Score > match.player2Score
+        let secondWon = match.isPlayed && match.player2Score > match.player1Score
+        return HStack(spacing: 12) {
+            name(match.player1, won: firstWon, dimmed: secondWon)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            Group {
+                if match.isPlayed {
+                    Text("\(match.player1Score) : \(match.player2Score)").font(.display(28))
+                } else {
+                    Text("Enter score")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 40)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .fixedSize()
+            name(match.player2, won: secondWon, dimmed: firstWon)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 66)
+        .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func name(_ player: Player?, won: Bool, dimmed: Bool) -> some View {
+        Text(player?.name ?? "TBD")
+            .font(.headline.weight(won ? .heavy : .semibold))
+            .foregroundStyle(dimmed ? Theme.muted : .white)
+            .lineLimit(2)
+            .minimumScaleFactor(0.75)
     }
 }

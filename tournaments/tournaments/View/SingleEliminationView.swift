@@ -7,255 +7,279 @@
 import SwiftUI
 import RealmSwift
 
-struct SingleEliminationView: View {
-    @ObservedObject var viewModel: TournamentGenerateModel
-    @State private var showScoreDialog = false
-    @State private var selectedMatch: TournamentMatch?
-    @State private var rematchFlag = 0
-    @State private var koFlag = true
-    @State private var selectedBracket = 0
+/// Screen of the tournaments that consist only of a bracket.
+struct KnockoutView: View {
+    @StateObject private var viewModel: TournamentGenerateModel
+    @State private var scoreTarget: ScoreTarget?
 
-    private var isLoserBracket: Bool { viewModel.tournament.type == "Loser Bracket" }
-    private var bracketRounds: Int {
-        if !isLoserBracket { return viewModel.EliminationRounds }
-        switch selectedBracket {
-        case -1: return max(0, 2 * viewModel.EliminationRounds - 2)
-        case -2: return 2
-        default: return viewModel.EliminationRounds
-        }
+    init(viewModel: @autoclosure @escaping () -> TournamentGenerateModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
     }
-    
+
     var body: some View {
-        ZStack {
-            TournamentBackgroundView(backgroundImageData: viewModel.tournament.backgroundImageData)
+        BracketView(viewModel: viewModel) { scoreTarget = $0 }
+            .tournamentScreen(viewModel.tournament, scoreTarget: $scoreTarget, onSave: viewModel.updateMatchScore)
+    }
+}
 
-            // Content
-            VStack(spacing: 8) {
-                if isLoserBracket {
-                    Picker("Bracket", selection: $selectedBracket) {
-                        Text("Winners").tag(0)
-                        Text("Losers").tag(-1)
-                        Text("Final").tag(-2)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
+struct BracketView: View {
+    private enum Part: Hashable { case winners, losers, final }
+
+    private struct Column {
+        let title: String
+        /// nil is a match whose players are not known yet
+        let games: [TournamentMatch?]
+    }
+
+    @ObservedObject var viewModel: TournamentGenerateModel
+    let onEdit: (ScoreTarget) -> Void
+    @State private var part = Part.winners
+
+    private let headerHeight: CGFloat = 44
+    private let gap: CGFloat = 48
+
+    private var tournament: Tournament { viewModel.tournament }
+    private var isLoserBracket: Bool { tournament.type == "Loser Bracket" }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if isLoserBracket {
+                Picker("Bracket", selection: $part) {
+                    Text("Winners").tag(Part.winners)
+                    Text("Losers").tag(Part.losers)
+                    Text("Final").tag(Part.final)
                 }
-                GeometryReader { geometry in
-                    let cardWidth = min(250.0, max(190.0, geometry.size.width - 40))
-                    ScrollView([.horizontal, .vertical]) {
-                        bracketContent(cardWidth: cardWidth)
-                            .padding(20)
-                    }
-                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 480)
             }
-        }
-        .navigationBarTitle("Tournament Bracket", displayMode: .inline)
-        .sheet(isPresented: Binding(
-            get: { showScoreDialog && selectedMatch != nil },
-            set: { newValue in
-                if !newValue { selectedMatch = nil }
-                showScoreDialog = newValue
-            }
-        )) {
-            if let match = selectedMatch {
-                if match.tournament?.type == "Playoff" {
-                    EditPlayoffDialogView(
-                        match: match,
-                        isPresented: $showScoreDialog,
-                        playOffMatches: match.tournament?.playOFFMatches ?? 3,
-                        onSave: viewModel.updateMatchScore
-                    )
-                } else {
-                    EditModalDialogView(
-                        match: match,
-                        isPresented: $showScoreDialog,
-                        rematchFlag: rematchFlag,
-                        koFlag: koFlag,
-                        onSave: viewModel.updateMatchScore
-                    )
+            GeometryReader { geometry in
+                ScrollView([.horizontal, .vertical]) {
+                    bracket(in: geometry.size)
+                        .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                 }
             }
         }
     }
-    
-    // Získať zápasy pre dané kolo
-    private func getMatchesForRound(_ roundIndex: Int) -> [TournamentMatch] {
+
+    // MARK: - Data
+
+    private var columns: [Column] {
         if isLoserBracket {
-            let stage = selectedBracket == -2 ? -2 - roundIndex : selectedBracket
-            let round = selectedBracket == -2 ? 1 : roundIndex + 1
-            return viewModel.matches
-                .filter { $0.groupIndex == stage && $0.fixturesRound == round }
-                .sorted { $0.matchIndex < $1.matchIndex }
+            switch part {
+            case .winners: return stage(0, titles: roundTitle)
+            case .losers: return stage(-1) { round, _ in "Round \(round)" }
+            case .final:
+                return [Column(title: "Grand final", games: viewModel.matches.filter { $0.groupIndex == -2 }),
+                        Column(title: "Reset if needed", games: viewModel.matches.filter { $0.groupIndex == -3 })]
+            }
         }
-        return viewModel.matches
-            .filter { $0.fixturesRound == roundIndex + 1 && (viewModel.tournament.type == "Group Stage and KO" ? $0.matchIndex != 0 : true) }
-            .sorted { $0.matchIndex < $1.matchIndex }
+        // Matches of later rounds are created only when a winner reaches them, so the empty places are drawn as nil.
+        // matchIndex runs from 1 through the whole bracket, round after round.
+        let bracket = viewModel.matches.filter { $0.groupIndex == 0 && $0.matchIndex != 0 }
+        let rounds = tournament.finalRound
+        guard rounds > 0 else { return [] }
+        var firstIndex = 1
+        return (1...rounds).map { round in
+            let count = 1 << (rounds - round)
+            let games = (0..<count).map { slot in
+                bracket.first { $0.fixturesRound == round && $0.matchIndex == firstIndex + slot }
+            }
+            firstIndex += count
+            return Column(title: roundTitle(round, rounds), games: games)
+        }
     }
 
-    private func bracketContent(cardWidth: CGFloat) -> some View {
-        let columns = (0..<bracketRounds).map(getMatchesForRound)
-        let firstCount = max(1, columns.first?.count ?? 1)
-        let step: CGFloat = 148
-        let columnWidth = cardWidth + 64
-        let contentHeight = CGFloat(firstCount) * step + 44
+    private func stage(_ groupIndex: Int, titles: (Int, Int) -> String) -> [Column] {
+        let rounds = Dictionary(grouping: viewModel.matches.filter { $0.groupIndex == groupIndex }) { $0.fixturesRound }
+        return rounds.keys.sorted().map { round in
+            Column(title: titles(round, rounds.count),
+                   games: (rounds[round] ?? []).sorted { $0.matchIndex < $1.matchIndex })
+        }
+    }
+
+    private func roundTitle(_ round: Int, _ rounds: Int) -> String {
+        switch rounds - round {
+        case 0: return isLoserBracket ? "Winners final" : "Final"
+        case 1: return "Semifinals"
+        case 2: return "Quarterfinals"
+        default: return "Round \(round)"
+        }
+    }
+
+    private var champion: Player? {
+        if isLoserBracket {
+            guard let final = viewModel.matches.first(where: { $0.groupIndex == -2 }),
+                  let winner = tournament.winner(of: final) else { return nil }
+            if winner == final.player1 { return winner }
+            return viewModel.matches.first { $0.groupIndex == -3 }.flatMap { tournament.winner(of: $0) }
+        }
+        return columns.last?.games.first.flatMap { $0 }.flatMap { tournament.winner(of: $0) }
+    }
+
+    // MARK: - Drawing
+
+    private func bracket(in size: CGSize) -> some View {
+        let columns = self.columns
+        let hasFooter = ["Tennis", "Hockey"].contains(tournament.sport)
+            || columns.contains { $0.games.contains { $0.map(tournament.hasTwoLegs) ?? false } }
+        let cardHeight: CGFloat = hasFooter ? 128 : 92
+        let slots = CGFloat(columns.map { $0.games.count }.max() ?? 1)
+        let contentHeight = max(slots * (cardHeight + 24), size.height - headerHeight - 8)
+        let showsChampion = !isLoserBracket || part == .final
+        let columnCount = CGFloat(columns.count + (showsChampion ? 1 : 0))
+        let cardWidth = min(280, max(200, (size.width - gap * (columnCount - 1)) / max(1, columnCount)))
+        let step = cardWidth + gap
+
+        func centerY(_ slot: Int, of count: Int) -> CGFloat {
+            headerHeight + (CGFloat(slot) + 0.5) * contentHeight / CGFloat(max(1, count))
+        }
 
         return ZStack(alignment: .topLeading) {
-            Canvas { context, _ in
-                guard columns.count > 1 else { return }
-                for column in 0..<(columns.count - 1) {
-                    let current = columns[column]
-                    let next = columns[column + 1]
-                    guard !current.isEmpty, !next.isEmpty else { continue }
-                    for slot in current.indices {
-                        let target = min(next.count - 1, slot * next.count / current.count)
-                        let y1 = 44 + (CGFloat(slot) + 0.5) * contentHeight / CGFloat(current.count)
-                        let y2 = 44 + (CGFloat(target) + 0.5) * contentHeight / CGFloat(next.count)
-                        let x1 = CGFloat(column) * columnWidth + cardWidth
-                        let x2 = CGFloat(column + 1) * columnWidth
-                        var path = Path()
-                        path.move(to: CGPoint(x: x1, y: y1))
-                        path.addLine(to: CGPoint(x: (x1 + x2) / 2, y: y1))
-                        path.addLine(to: CGPoint(x: (x1 + x2) / 2, y: y2))
-                        path.addLine(to: CGPoint(x: x2, y: y2))
-                        context.stroke(path, with: .color(.purple.opacity(0.65)), lineWidth: 2)
-                    }
-                }
+            ForEach(columns.indices.dropLast(), id: \.self) { index in
+                connectors(from: columns[index].games, to: columns[index + 1].games.count,
+                           x: CGFloat(index) * step + cardWidth, centerY: centerY)
             }
-            ForEach(columns.indices, id: \.self) { column in
-                let games = columns[column]
-                Text(selectedBracket == -2 ? (column == 0 ? "Grand final" : "Reset if needed") : "Round \(column + 1)")
+            ForEach(columns.indices, id: \.self) { index in
+                let games = columns[index].games
+                Text(columns[index].title)
                     .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(width: cardWidth)
-                    .offset(x: CGFloat(column) * columnWidth)
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: cardWidth, height: headerHeight, alignment: .topLeading)
+                    .offset(x: CGFloat(index) * step)
                 ForEach(games.indices, id: \.self) { slot in
-                    let game = games[slot]
-                    let centerY = 44 + (CGFloat(slot) + 0.5) * contentHeight / CGFloat(max(1, games.count))
-                    MatchViewv(
-                        match: game,
-                        showScoreDialog: $showScoreDialog,
-                        selectedMatch: $selectedMatch,
-                        rematchFlag: $rematchFlag,
-                        riposeFinal: !isLoserBracket && (viewModel.tournament.riposeFinal ?? false),
-                        riposeKnockout: !isLoserBracket && (viewModel.tournament.riposeKnockOut ?? false),
-                        isFinalMatch: column + 1 == bracketRounds,
-                        cardWidth: cardWidth
-                    )
-                    .offset(x: CGFloat(column) * columnWidth, y: centerY - 60)
+                    BracketMatchCard(tournament: tournament, match: games[slot], hasFooter: hasFooter, onEdit: onEdit)
+                        .frame(width: cardWidth, height: cardHeight)
+                        .offset(x: CGFloat(index) * step, y: centerY(slot, of: games.count) - cardHeight / 2)
                 }
             }
+            if showsChampion {
+                championView
+                    .frame(width: cardWidth, height: 200)
+                    .offset(x: CGFloat(columns.count) * step, y: centerY(0, of: 1) - 100)
+            }
         }
-        .frame(width: CGFloat(max(1, columns.count)) * columnWidth, height: contentHeight + 88, alignment: .topLeading)
+        .frame(width: columnCount * step - gap, height: headerHeight + contentHeight, alignment: .topLeading)
+    }
+
+    private func connectors(from games: [TournamentMatch?], to nextCount: Int, x: CGFloat,
+                            centerY: @escaping (Int, Int) -> CGFloat) -> some View {
+        ForEach(games.indices, id: \.self) { slot in
+            let target = min(nextCount - 1, slot * nextCount / games.count)
+            let decided = games[slot].flatMap { tournament.winner(of: $0) } != nil
+            Path { path in
+                let start = centerY(slot, games.count)
+                let end = centerY(target, nextCount)
+                path.move(to: CGPoint(x: x, y: start))
+                path.addLine(to: CGPoint(x: x + gap / 2, y: start))
+                path.addLine(to: CGPoint(x: x + gap / 2, y: end))
+                path.addLine(to: CGPoint(x: x + gap, y: end))
+            }
+            .stroke(decided ? Theme.accent : Theme.raised, lineWidth: 3)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var championView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 72))
+                .foregroundStyle(champion == nil ? Theme.raised : Theme.accent)
+            if let champion {
+                Text(champion.name)
+                    .font(.display(36))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(.center)
+                Text("Winner").foregroundStyle(Theme.muted)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHidden(champion == nil)
     }
 }
 
-//Match View so správnym `Binding` pre `sheet`
-struct MatchViewv: View {
-    var match: TournamentMatch?
-    @Binding var showScoreDialog: Bool
-    @Binding var selectedMatch: TournamentMatch?
-    @Binding var rematchFlag: Int
-    let riposeFinal: Bool
-    let riposeKnockout: Bool
-    let isFinalMatch: Bool // Informácia, či je to finálový zápas
-    var cardWidth: CGFloat = 250
-    
-    var body: some View {
-        VStack(spacing: 8) {
-            Text(match?.player1?.name ?? "TBD")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundColor(.white)
-            
-            Button(action: { openScoreDialog(for: match, rematch: 0) }) {
-                ScoreButtonContent(
-                    score: match?.player1Score ?? 0,
-                    vsScore: match?.player2Score ?? 0,
-                    isPlayed: match?.isPlayed ?? false
-                )
-            }
-            .disabled(match?.player1 == nil || match?.player2 == nil || (match?.groupIndex == -3 && match?.player1 == nil))
-            
-            //  Podmienka pre rematch button:
-            // Ak je `riposeFinal` true a `riposeKnockout` false, zobrazí sa len vo finále (posledné kolo)
-            if match?.rematchFlag == 1 || riposeKnockout || (riposeFinal && isFinalMatch) {
-                Button(action: { openScoreDialog(for: match, rematch: 1) }) {
-                    ScoreButtonContent(
-                        score: match?.player1ScoreRematch ?? 0,
-                        vsScore: match?.player2ScoreRematch ?? 0,
-                        isPlayed: match?.isRematchPlayed ?? false
-                    )
-                }
-            }
-            
-            Text(match?.player2?.name ?? "TBD")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .foregroundColor(.white)
-            
-            if let setsString = match?.setsString, !setsString.isEmpty {
-                SetsView(setsString: setsString, sport: match?.tournament?.sport)
-            }
-        }
-        .padding(8)
-        .background((match?.isPlayed ?? false) ? Color.purple.opacity(0.2) : Color.black.opacity(0.8))
-        .cornerRadius(10)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.purple, lineWidth: 2))
-        .frame(width: cardWidth, height: 120)
-    }
-    
-    // Otvorí dialógové okno pre skóre zápasu
-    private func openScoreDialog(for match: TournamentMatch?, rematch: Int) {
-        if let match = match {
-            selectedMatch = match
-            showScoreDialog = true
-            rematchFlag = rematch
-        }
-    }
-}
+private struct BracketMatchCard: View {
+    let tournament: Tournament
+    let match: TournamentMatch?
+    let hasFooter: Bool
+    let onEdit: (ScoreTarget) -> Void
 
-// Tlačidlo pre skóre zápasu
-struct ScoreButtonContent: View {
-    let score: Int
-    let vsScore: Int
-    let isPlayed: Bool
-    
-    var body: some View {
-        HStack(spacing: 8) {
-            // Indikátor dokončenia zápasu
-            Image(systemName: isPlayed ? "checkmark.square.fill" : "square")
-                .foregroundColor(isPlayed ? .purple : .gray)
-            
-            Text("\(score) - \(vsScore)")
-                .font(.subheadline)
-        }
-        .padding()
-        .background(isPlayed ? Color.purple.opacity(0.4) : Color.gray.opacity(0.4))
-        .foregroundColor(.white)
-        .cornerRadius(8)
-    }
-}
+    private var twoLegs: Bool { match.map(tournament.hasTwoLegs) ?? false }
+    private var canEdit: Bool { match?.player1 != nil && match?.player2 != nil }
 
-//Zobrazenie setov pre Tennis a zapasy playoff
-struct SetsView: View {
-    let setsString: String
-    let sport: String?
-    
     var body: some View {
-        if let sport = sport, sport == "Tennis" || sport == "Hockey" {
-            let sets = setsString.split(separator: ";").map { String($0) }
-            HStack {
-                ForEach(sets, id: \.self) { setScore in
-                    Text(setScore)
-                        .font(.subheadline)
-                        .padding(.vertical, 2)
-                        .padding(.horizontal, 4)
-                        .background(Color.purple)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
+        VStack(spacing: 0) {
+            Button { edit(leg: 0) } label: {
+                VStack(spacing: 2) {
+                    row(match?.player1, first: match?.player1Score, second: match?.player1ScoreRematch)
+                    row(match?.player2, first: match?.player2Score, second: match?.player2ScoreRematch)
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(!canEdit)
+            if hasFooter { footer }
         }
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(isNext ? Theme.accent : Theme.line, lineWidth: isNext ? 2 : 1))
+    }
+
+    /// Both players are known and the match waits for a result.
+    private var isNext: Bool {
+        guard let match, canEdit else { return false }
+        return tournament.winner(of: match) == nil
+    }
+
+    private func row(_ player: Player?, first: Int?, second: Int?) -> some View {
+        let winner = match.flatMap { tournament.winner(of: $0) }
+        let won = player != nil && winner == player
+        return HStack(spacing: 10) {
+            Text(player?.name ?? "TBD")
+                .font(.headline.weight(won ? .heavy : .semibold))
+                .foregroundStyle(player == nil || (winner != nil && !won) ? Theme.muted : .white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+            if match?.isPlayed == true, let first { Text("\(first)").font(.display(24)) }
+            if twoLegs, match?.isRematchPlayed == true, let second { Text("\(second)").font(.display(24)) }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 45)
+        .background(won ? Theme.accent.opacity(0.55) : Theme.raised.opacity(0.5))
+    }
+
+    @ViewBuilder private var footer: some View {
+        if twoLegs {
+            HStack(spacing: 2) {
+                legButton("1st leg", leg: 0, played: match?.isPlayed == true)
+                legButton("2nd leg", leg: 1, played: match?.isRematchPlayed == true)
+            }
+        } else {
+            Text((match?.setsString ?? "").split(separator: ";").joined(separator: "   "))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        }
+    }
+
+    private func legButton(_ title: String, leg: Int, played: Bool) -> some View {
+        Button { edit(leg: leg) } label: {
+            Label(title, systemImage: played ? "checkmark" : "pencil")
+                .font(.footnote.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canEdit)
+    }
+
+    private func edit(leg: Int) {
+        guard let match else { return }
+        onEdit(ScoreTarget(match: match, leg: leg, requiresWinner: !twoLegs))
     }
 }
 

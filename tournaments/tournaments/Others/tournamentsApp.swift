@@ -17,12 +17,30 @@ struct tournamentsApp: SwiftUI.App {
         WindowGroup {
             if realmManager.isInitialized,
                let realm = realmManager.realm {
-                LoginView()
+                RootView()
                     .preferredColorScheme(.dark)
                     .environment(\.realm, realm)
             } else {
                 SplashScreenView()
             }
         }
+    }
+}
+
+/// Switches between the login screen and the tournaments.
+struct RootView: View {
+    private enum Screen { case login, tournaments(publicOnly: Bool) }
+    @State private var screen = Screen.login
+
+    var body: some View {
+        Group {
+            switch screen {
+            case .login:
+                LoginView { publicOnly in screen = .tournaments(publicOnly: publicOnly) }
+            case .tournaments(let publicOnly):
+                MainPageView(showPublicTournaments: publicOnly) { screen = .login }
+            }
+        }
+        .tint(Theme.accent)
     }
 }

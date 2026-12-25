@@ -1,201 +1,131 @@
 import SwiftUI
+import RealmSwift
 
+/// Finishing order of one race. Drivers are dragged into place and saved together.
 struct RaceResultsView: View {
     @ObservedObject var viewModel: F1ViewModel
-    
-    @State private var selectedRaceNumber = 1
-    @State private var showAddRaceModal = false
-    
-    @Binding var showRaceDialog: Bool
-    @Binding var selectedRaces: Int?
-    
-    // Toto pole obsahuje všetky F1Race; môže prísť napr. z viewModel.races
-    var table: [F1Race]
-    
-    // Vráti len tie záznamy, ktoré patria k vybranému raceNumber,
-    // a zoradí ich podľa position (vzostupne).
-    var filteredAndSortedTable: [F1Race] {
-        let filtered = table.filter { $0.raceNumber == selectedRaceNumber }
-        return filtered.sorted { a, b in
-            let posA = a.position ?? Int.max
-            let posB = b.position ?? Int.max
-            return posA < posB
+    @State private var selectedRace = 1
+    @State private var order: [F1Race] = []
+    @State private var retired: Set<ObjectId> = []
+    @State private var showNewRace = false
+    @State private var detailEntry: F1Race?
+
+    private var raceCount: Int { max(1, viewModel.tournament.numberOfRaces ?? 1) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ChipBar(items: (1...raceCount).map { ($0, "Race \($0)") }, selection: $selectedRace)
+            if let race = viewModel.getRace(for: selectedRace) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(race.name).font(.display(32)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text("\(race.country.isEmpty ? "" : race.country + ", ")\(race.laps) laps, \(race.date.formatted(date: .abbreviated, time: .omitted))")
+                        .foregroundStyle(Theme.muted)
+                    Text("Drag the drivers into the order they finished in.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.muted)
+                }
+                resultList
+                Button("Save result", action: save)
+                    .buttonStyle(PrimaryButtonStyle(fullWidth: true))
+            } else {
+                newRace
+            }
+        }
+        .onAppear {
+            // Opens the first race without a saved result.
+            selectedRace = (1...raceCount).first { number in
+                !viewModel.races.contains { $0.raceNumber == number && Self.finish(of: $0) != nil }
+            } ?? raceCount
+            loadOrder()
+        }
+        .onChange(of: selectedRace) { loadOrder() }
+        .sheet(isPresented: $showNewRace, onDismiss: loadOrder) {
+            F1RaceDialogView(viewModel: viewModel, raceNumber: selectedRace)
+        }
+        .sheet(item: $detailEntry) { entry in
+            RaceEntryDetailsView(entry: entry, viewModel: viewModel)
         }
     }
-    
-    var body: some View {
-        VStack {
-            // 1) Picker na výber pretekov
-            Picker("Select Race", selection: $selectedRaceNumber) {
-                let numberOfRaces = viewModel.tournament.numberOfRaces ?? 1
-                ForEach(1...numberOfRaces, id: \.self) { raceNumber in
-                    Text("Race \(raceNumber)").tag(raceNumber)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            
-            // 2) Zistíme, či existuje pretek s daným raceNumber
-            if let race = viewModel.getRace(for: selectedRaceNumber) {
-                HStack(spacing: 12) {
-                    Image(systemName: "car.fill")
-                        .foregroundColor(.orange)
 
-                    Text(race.name)
-                        .font(.headline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.primary)
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .foregroundColor(.red)
-                        Text(race.country)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "flag.checkered")
-                            .foregroundColor(.blue)
-                        Text("\(race.laps) laps")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .center)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
-                .shadow(radius: 4)
-                .padding(.horizontal)
-                
-                // 3) Editovateľná tabuľka so záznamami pre daný raceNumber
-                Table(filteredAndSortedTable) {
-                    
-                    // Index stĺpec (poradové číslo v rámci pretekov)
-                    TableColumn("Index") { entry in
-                        if let index = filteredAndSortedTable.firstIndex(where: { $0._id == entry._id }) {
-                            Text("\(index + 1)")
-                        }
-                    }
-                    
-                    // Player Name
-                    TableColumn("Player Name") { entry in
-                        Text(entry.player?.name ?? "TBD")
-                    }
-                    
-                    // Edit: Position
-                    TableColumn("Position") { entry in
-                        TextField(
-                            "",
-                            text: Binding(
-                                get: {
-                                    // Position je Int?, prevedieme na String
-                                    entry.position.map(String.init) ?? ""
-                                },
-                                set: { newValue in
-                                    // Konverzia na Int
-                                    let newPos = Int(newValue) ?? (entry.position ?? 0)
-                                    // Uložíme do DB
-                                    viewModel.updateRace(entry, position: newPos)
-                                    // Následne môžeme načítať znovu preteky, ak chceš okamžitý refresh
-                                    viewModel.loadRaces()
-                                }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 50)
-                        .keyboardType(.numberPad)
-                    }
-                    
-                    // Start Position
-                    TableColumn("Start Position") { entry in
-                        TextField(
-                            "",
-                            text: Binding(
-                                get: { String(entry.startPosition) },
-                                set: { newValue in
-                                    let newStartPos = Int(newValue) ?? entry.startPosition
-                                    viewModel.updateRace(entry, startPosition: newStartPos)
-                                    viewModel.loadRaces()
-                                }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 50)
-                        .keyboardType(.numberPad)
-                    }
-                    
-                    // Finish Position
-                    TableColumn("Finished") { entry in
-                        TextField(
-                            "",
-                            text: Binding(
-                                get: { entry.finished },
-                                set: { newValue in
-                                    viewModel.updateRace(entry, finished: newValue)
-                                    viewModel.loadRaces()
-                                }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 50)
-                        .keyboardType(.numberPad)
-                    }
-                    
-                    // Fastest Lap
-                    TableColumn("Fastest Lap") { entry in
-                        TextField(
-                            "",
-                            text: Binding(
-                                get: { entry.fastestLap },
-                                set: { newValue in
-                                    viewModel.updateRace(entry, fastestLap: newValue)
-                                    viewModel.loadRaces()
-                                }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 80)
-                    }
-                    
-                    // Pitstops
-                    TableColumn("Pitstops Number") { entry in
-                        TextField(
-                            "",
-                            text: Binding(
-                                get: { String(entry.pitStops) },
-                                set: { newValue in
-                                    let newStops = Int(newValue) ?? entry.pitStops
-                                    viewModel.updateRace(entry, pitStops: newStops)
-                                    viewModel.loadRaces()
-                                }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .keyboardType(.numberPad)
-                        .frame(width: 50)
-                    }
-                }
-                // Povolené potiahnutie pre refresh
-                .refreshable {
-                    viewModel.loadStandings()
-                }
-                
-            } else {
-                // 4) Ak taký race neexistuje, ponúkni tlačidlo "+" na jeho vytvorenie
-                Spacer()
-                Button(action: {
-                    selectedRaces = selectedRaceNumber
-                    showRaceDialog = true
-                }) {
-                    Image(systemName: "plus")
-                        .font(.title)
-                        .padding()
-                        .foregroundColor(.white)
-                        .background(Color.purple)
-                        .clipShape(Circle())
-                }
-            }
+    private var newRace: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "flag.checkered")
+                .font(.system(size: 60))
+                .foregroundStyle(Theme.accent)
+            Text("Race \(selectedRace) is not set up yet").font(.title3.bold())
+            Button("Set up race") { showNewRace = true }
+                .buttonStyle(PrimaryButtonStyle())
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var resultList: some View {
+        List {
+            ForEach(Array(order.enumerated()), id: \.element._id) { index, entry in
+                row(index + 1, entry)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+            }
+            .onMove { order.move(fromOffsets: $0, toOffset: $1) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.editMode, .constant(.active))
+    }
+
+    private func row(_ position: Int, _ entry: F1Race) -> some View {
+        let isRetired = retired.contains(entry._id)
+        return HStack(spacing: 12) {
+            Text(isRetired ? "DNF" : "\(position)")
+                .font(.display(isRetired ? 20 : 30))
+                .foregroundStyle(isRetired ? Theme.muted : Theme.accent)
+                .frame(width: 40, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.player?.name ?? "TBD").font(.headline)
+                Text(entry.player?.team ?? "").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            Menu {
+                Button("Details", systemImage: "info.circle") { detailEntry = entry }
+                Button(isRetired ? "Finished the race" : "Did not finish", systemImage: "flag.slash") {
+                    toggleRetired(entry)
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Options for \(entry.player?.name ?? "driver")")
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// Same rule as in the standings: `finished` wins over `position`.
+    private static func finish(of race: F1Race) -> Int? {
+        Int(race.finished) ?? race.position
+    }
+
+    private func loadOrder() {
+        let entries = viewModel.races.filter { $0.raceNumber == selectedRace }
+        retired = Set(entries.filter { $0.finished == "DNF" }.map { $0._id })
+        order = entries.sorted { rank($0) < rank($1) }
+    }
+
+    private func rank(_ race: F1Race) -> Int {
+        retired.contains(race._id) ? Int.max : (Self.finish(of: race) ?? Int.max - 1)
+    }
+
+    /// Retired drivers are kept at the end of the list.
+    private func toggleRetired(_ entry: F1Race) {
+        if retired.remove(entry._id) == nil { retired.insert(entry._id) }
+        order = order.filter { !retired.contains($0._id) } + order.filter { retired.contains($0._id) }
+    }
+
+    private func save() {
+        viewModel.saveRaceOrder(
+            finishers: order.filter { !retired.contains($0._id) },
+            retired: order.filter { retired.contains($0._id) }
+        )
+        loadOrder()
     }
 }

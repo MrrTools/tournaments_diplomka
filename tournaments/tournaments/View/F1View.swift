@@ -8,169 +8,95 @@
 import SwiftUI
 
 struct F1View: View {
-    @ObservedObject var viewModel: F1ViewModel
-    @State var showRaceDialog = false
-    @State private var selectedRaces: Int?
-    
+    @StateObject private var viewModel: F1ViewModel
+
+    init(viewModel: @autoclosure @escaping () -> F1ViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+    }
+
     var body: some View {
-        ZStack {
-            TournamentBackgroundView(backgroundImageData: viewModel.tournament.backgroundImageData)
-
-            // Content
-            VStack {
-                ZStack {
-                    Text(viewModel.tournament.name)
-                        .font(.largeTitle)
-                        .bold()
-                        .padding(.horizontal)
-                }
-                TabView {
-                    PlayerStandingsView(viewModel: viewModel)
-                        .tabItem {
-                            Image(systemName: "list.number")
-                            Text("Player Table")
-
-                        }
-
-                    TeamStandingsView(viewModel: viewModel)
-                        .tabItem {
-                            Image(systemName: "list.number")
-                            Text("Team Table")
-
-                        }
-
-                    RaceResultsView(viewModel: viewModel, showRaceDialog: $showRaceDialog, selectedRaces: $selectedRaces, table: viewModel.races)
-                        .tabItem {
-                            Image(systemName: "calendar")
-                            Text("Races")
-                                .foregroundColor(.purple)
-                        }
-                }
-                .frame(height: 500)
-            }
+        TwoPane(leadingTitle: "Standings", trailingTitle: "Races") {
+            F1StandingsView(viewModel: viewModel)
+        } trailing: {
+            RaceResultsView(viewModel: viewModel)
         }
-        .sheet(isPresented: Binding(            get: { showRaceDialog },
-                                                set: { showRaceDialog = $0 }
-                                   ))
-        {
-            if let race = selectedRaces {
-                F1RaceDialogView(race: race, viewModel: viewModel, isPresented: $showRaceDialog, selectedRaceNumber: selectedRaces ?? 1)
-                    .background(Color.clear)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(.white)
+        .background { TournamentBackgroundView(backgroundImageData: viewModel.tournament.backgroundImageData) }
+        .navigationTitle(viewModel.tournament.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct F1StandingsView: View {
+    private struct Entry {
+        let name: String
+        let detail: String
+        let photo: Data?
+        let points: Int
+        let wins: Int
+        let podiums: Int
+        let fastestLaps: Int
+    }
+
+    @ObservedObject var viewModel: F1ViewModel
+    @State private var showTeams = false
+
+    private var entries: [Entry] {
+        let all = showTeams
+            ? viewModel.teamStandings.map {
+                Entry(name: $0.teamName, detail: "", photo: nil, points: $0.totalPoints,
+                      wins: $0.wins, podiums: $0.podiums, fastestLaps: $0.fastestLaps)
             }
+            : viewModel.playerStandings.map {
+                Entry(name: $0.player?.name ?? "TBD", detail: $0.player?.team ?? "", photo: $0.player?.photoData,
+                      points: $0.totalPoints, wins: $0.wins, podiums: $0.podiums, fastestLaps: $0.fastestLaps)
+            }
+        return all.sorted { ($0.points, $0.wins, $0.fastestLaps) > ($1.points, $1.wins, $1.fastestLaps) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Standings", selection: $showTeams) {
+                Text("Drivers").tag(false)
+                Text("Teams").tag(true)
+            }
+            .pickerStyle(.segmented)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                        row(index + 1, entry)
+                    }
+                }
+            }
+            .refreshable { viewModel.loadStandings() }
         }
     }
-    
-    struct PlayerStandingsView: View {
-        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-        @ObservedObject var viewModel: F1ViewModel
-        
-        var sortedTableP: [F1PlayerTable] {
-            return viewModel.playerStandings.sorted {
-                if $0.totalPoints != $1.totalPoints {
-                    return $0.totalPoints > $1.totalPoints
-                } else if $0.wins != $1.wins {
-                    return $0.wins > $1.wins
-                } else {
-                    return $0.fastestLaps > $1.fastestLaps
+
+    private func row(_ position: Int, _ entry: Entry) -> some View {
+        HStack(spacing: 12) {
+            Text("\(position)")
+                .font(.display(28))
+                .foregroundStyle(position == 1 ? .white : Theme.accent)
+                .frame(width: 34, alignment: .leading)
+            if !showTeams { PlayerAvatar(name: entry.name, photoData: entry.photo) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                if !entry.detail.isEmpty {
+                    Text(entry.detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                 }
+                Text("Wins \(entry.wins), podiums \(entry.podiums), fastest laps \(entry.fastestLaps)")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
             }
+            Spacer(minLength: 0)
+            Text("\(entry.points)").font(.display(30))
+            Text("pts").font(.footnote).foregroundStyle(Theme.muted)
         }
-        
-        var body: some View {
-            if horizontalSizeClass == .compact {
-                List(Array(sortedTableP.enumerated()), id: \.element._id) { index, entry in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(index + 1). \(entry.player?.name ?? "TBD")").font(.headline)
-                        Text("\(entry.totalPoints) points · \(entry.wins) wins · \(entry.podiums) podiums")
-                            .font(.subheadline)
-                    }
-                }
-                .refreshable { viewModel.loadStandings() }
-            } else {
-            Table(sortedTableP) {
-                TableColumn("Position") { entry in
-                    if let index = sortedTableP.firstIndex(where: { $0._id == entry._id }) {
-                        Text("\(index + 1)")
-                    }
-                }
-                TableColumn("Player Name") { entry in
-                    Text(entry.player?.name ?? "TBD")
-                }
-                TableColumn("Points") { entry in
-                    Text("\(entry.totalPoints)")
-                }
-                TableColumn("Wins") { entry in
-                    Text("\(entry.wins)")
-                }
-                TableColumn("Podiums") { entry in
-                    Text("\(entry.podiums)")
-                }
-                TableColumn("Fastest Laps") { entry in
-                    Text("\(entry.fastestLaps)")
-                }
-            }
-            .refreshable {
-                viewModel.loadStandings()
-            }
-            }
-        }
-    }
-    
-    struct TeamStandingsView: View {
-        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-        @ObservedObject var viewModel: F1ViewModel
-        
-        var sortedTableT: [F1TeamTable] {
-            return viewModel.teamStandings.sorted {
-                if $0.totalPoints != $1.totalPoints {
-                    return $0.totalPoints > $1.totalPoints
-                } else if $0.wins != $1.wins {
-                    return $0.wins > $1.wins
-                } else {
-                    return $0.fastestLaps > $1.fastestLaps
-                }
-            }
-        }
-        
-        var body: some View {
-            if horizontalSizeClass == .compact {
-                List(Array(sortedTableT.enumerated()), id: \.element._id) { index, entry in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(index + 1). \(entry.teamName)").font(.headline)
-                        Text("\(entry.totalPoints) points · \(entry.wins) wins · \(entry.podiums) podiums")
-                            .font(.subheadline)
-                    }
-                }
-                .refreshable { viewModel.loadStandings() }
-            } else {
-            Table(sortedTableT) {
-                TableColumn("Position") { entry in
-                    if let index = sortedTableT.firstIndex(where: { $0._id == entry._id }) {
-                        Text("\(index + 1)")
-                    }
-                }
-                TableColumn("Player Name") { entry in
-                    Text(entry.teamName)
-                }
-                TableColumn("Points") { entry in
-                    Text("\(entry.totalPoints)")
-                }
-                TableColumn("Wins") { entry in
-                    Text("\(entry.wins)")
-                }
-                TableColumn("Podiums") { entry in
-                    Text("\(entry.podiums)")
-                }
-                TableColumn("Fastest Laps") { entry in
-                    Text("\(entry.fastestLaps)")
-                }
-            }
-            .refreshable {
-                viewModel.loadStandings()
-            }
-            }
-        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 72)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .accessibilityElement(children: .combine)
     }
 }

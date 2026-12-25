@@ -9,80 +9,60 @@ import SwiftUI
 import RealmSwift
 
 struct RoundRobinView: View {
-    @ObservedObject var viewModel: TournamentGenerateModel
-    @State var showScoreDialog = false
-    @State private var selectedMatch: TournamentMatch?
+    @StateObject private var viewModel: TournamentGenerateModel
+    @State private var scoreTarget: ScoreTarget?
     @State private var showSettings = false
-    @State private var rematchFlag = 0
-    @State private var koFlag = 0
-    
+
+    init(viewModel: @autoclosure @escaping () -> TournamentGenerateModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+    }
+
     var body: some View {
-        ZStack {
-            TournamentBackgroundView(backgroundImageData: viewModel.tournament.backgroundImageData)
+        TwoPane(leadingTitle: "Table", trailingTitle: "Matches") {
+            LeaderBoardView(table: viewModel.table, viewModel: viewModel)
+        } trailing: {
+            MatchesView(viewModel: viewModel, matches: viewModel.matches) {
+                scoreTarget = ScoreTarget(match: $0)
+            }
+        }
+        .tournamentScreen(viewModel.tournament, scoreTarget: $scoreTarget, showSettings: $showSettings,
+                          onSave: viewModel.updateMatchScore)
+    }
+}
 
-            // Content
-            VStack {
-                ZStack {
-                    Text(viewModel.tournament.name)
-                        .font(.largeTitle)
-                        .bold()
-                        .padding(.horizontal)
-
-                    HStack {
-                        Spacer()
-
-                        Button(action: {
-                            showSettings.toggle()
-                        }) {
-                            Image(systemName: "gearshape.fill")
-                                .resizable()
-                                .frame(width: 24, height: 24)
-                                .padding()
-
-                        }
+extension View {
+    /// Title, background picture and the sheets shared by all tournament screens.
+    func tournamentScreen(
+        _ tournament: Tournament,
+        scoreTarget: Binding<ScoreTarget?>,
+        showSettings: Binding<Bool>? = nil,
+        onSave: @escaping (TournamentMatch, Int, Int, String, Int, Bool) -> Void
+    ) -> some View {
+        self
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(.white)
+            .background { TournamentBackgroundView(backgroundImageData: tournament.backgroundImageData) }
+            .navigationTitle(tournament.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let showSettings {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Points settings", systemImage: "gearshape.fill") { showSettings.wrappedValue = true }
                     }
-                    .padding(.trailing)
                 }
-                .padding(.top)
-                TabView {
-                    LeaderBoardView(table: viewModel.table, viewModel: viewModel)
-                        .tabItem {
-                            Image(systemName: "list.number")
-                            Text("Table")
-
-                        }
-
-                    MatchesView(viewModel: viewModel, showScoreDialog: $showScoreDialog, selectedMatch: $selectedMatch)
-                        .tabItem {
-                            Image(systemName: "calendar")
-                            Text("Matches")
-                                .foregroundColor(.purple)
-                        }
+            }
+            .sheet(isPresented: showSettings ?? .constant(false)) {
+                if let settings = tournament.settings.first {
+                    SettingsView(settings: settings)
                 }
-                .frame(height: 500)
             }
-        }
-        .sheet(isPresented: Binding(            get: { showSettings },
-                                                set: { showSettings = $0 }
-                                   ))
-        {
-            if let settings = viewModel.tournament.settings.first {
-                SettingsView(settings: settings, isPresented: $showSettings)
-                    .background(Color.clear)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .sheet(item: scoreTarget) { target in
+                if tournament.type == "Playoff" {
+                    EditPlayoffDialogView(match: target.match, playOffMatches: tournament.playOFFMatches ?? 3, onSave: onSave)
+                } else {
+                    EditModalDialogView(target: target, isTennis: tournament.sport == "Tennis", onSave: onSave)
+                }
             }
-        }
-        .sheet(isPresented: Binding(            get: { showScoreDialog },
-                                                set: { showScoreDialog = $0 }
-                                   ))
-        {
-            if let match = selectedMatch {
-                EditModalDialogView(match: match, isPresented: $showScoreDialog, rematchFlag: rematchFlag, koFlag: (koFlag != 0), onSave: viewModel.updateMatchScore)
-                    .background(Color.clear)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                
-            }
-            
-        }
-    } 
+    }
 }
