@@ -38,8 +38,7 @@ private struct GSKOContent: View {
                 groupStage
             }
         }
-        .tournamentScreen(tournament, scoreTarget: $scoreTarget, showSettings: $showSettings,
-                          onSave: viewModel.updateMatchScore)
+        .tournamentScreen(viewModel, scoreTarget: $scoreTarget, showSettings: $showSettings)
         .onAppear {
             gskoVM.checkIfKnockoutStageExists()
             gskoVM.showKnockoutStage = gskoVM.showHideComponets

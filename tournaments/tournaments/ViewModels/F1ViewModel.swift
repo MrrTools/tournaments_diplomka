@@ -140,7 +140,6 @@ class F1ViewModel: ObservableObject {
             for result in allResults {
                 guard let player = result.player else { continue }
                 let teamName = player.team ?? ""
-                if teamName.isEmpty { continue }
 
                 // finalPos = buď 'finished' (ak je to reťazec s číslom) alebo 'position'
                 let finalPos = Int(result.finished) ?? result.position ?? 9999
@@ -164,6 +163,7 @@ class F1ViewModel: ObservableObject {
                 }
 
                 // ===== TEAM TABLE =====
+                if teamName.isEmpty { continue }
                 if let existingTT = allTeamTables.first(where: { $0.teamName == teamName }) {
                     existingTT.totalPoints += points
                     if finalPos <= 3 { existingTT.podiums += 1 }

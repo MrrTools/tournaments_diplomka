@@ -12,8 +12,6 @@ struct ScoreTarget: Identifiable {
     let id = UUID()
     let match: TournamentMatch
     var leg = 0
-    /// Knockout matches without a second leg cannot end in a draw.
-    var requiresWinner = false
 }
 
 struct EditModalDialogView: View {
@@ -24,16 +22,20 @@ struct EditModalDialogView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    private let tournament: Tournament
     private let target: ScoreTarget
-    private let isTennis: Bool
-    private let onSave: (TournamentMatch, Int, Int, String, Int, Bool) -> Void
+    private let onSave: (MatchResult) -> Void
     @State private var player1Score: Int
     @State private var player2Score: Int
     @State private var sets: [TennisSet]
+    @State private var date: Date
+    /// Player (1 or 2) who advances from a level match, 0 until one is chosen.
+    @State private var tiebreakWinner: Int
+    @State private var confirmsLostResults = false
 
-    init(target: ScoreTarget, isTennis: Bool, onSave: @escaping (TournamentMatch, Int, Int, String, Int, Bool) -> Void) {
+    init(tournament: Tournament, target: ScoreTarget, onSave: @escaping (MatchResult) -> Void) {
+        self.tournament = tournament
         self.target = target
-        self.isTennis = isTennis
         self.onSave = onSave
         let match = target.match
         _player1Score = State(initialValue: target.leg == 1 ? match.player1ScoreRematch : match.player1Score)
@@ -43,15 +45,35 @@ struct EditModalDialogView: View {
             return games.count == 2 ? TennisSet(first: games[0], second: games[1]) : nil
         }
         _sets = State(initialValue: saved.isEmpty ? [TennisSet(), TennisSet()] : saved)
+        let savedDate = target.leg == 1 ? match.rematchDate : (match.isPlayed ? match.matchDate : nil)
+        _date = State(initialValue: savedDate ?? Date())
+        _tiebreakWinner = State(initialValue: match.tiebreakWinner)
     }
+
+    private var isTennis: Bool { tournament.sport == "Tennis" }
 
     private var score: (first: Int, second: Int) {
         guard isTennis else { return (player1Score, player2Score) }
         return (sets.filter { $0.first > $0.second }.count, sets.filter { $0.second > $0.first }.count)
     }
 
-    private var needsWinner: Bool {
-        (target.requiresWinner || isTennis) && score.first == score.second
+    private var result: MatchResult {
+        // Sets left at 0:0 were not played.
+        let setsString = isTennis
+            ? sets.filter { $0.first != 0 || $0.second != 0 }.map { "\($0.first):\($0.second)" }.joined(separator: ";")
+            : (target.match.setsString ?? "")
+        var result = MatchResult(score1: score.first, score2: score.second, sets: setsString, leg: target.leg, date: date)
+        if needsTiebreak(result) { result.tiebreakWinner = tiebreakWinner }
+        return result
+    }
+
+    private func needsTiebreak(_ result: MatchResult) -> Bool {
+        !isTennis && tournament.needsTiebreak(target.match, after: result)
+    }
+
+    private var canSave: Bool {
+        if isTennis { return score.first != score.second }
+        return !needsTiebreak(result) || result.tiebreakWinner != 0
     }
 
     var body: some View {
@@ -69,14 +91,34 @@ struct EditModalDialogView: View {
 
                 if isTennis { setEditor }
 
-                if needsWinner {
+                if isTennis && !canSave {
                     Text("This match needs a winner.").foregroundStyle(Theme.muted)
                 }
+                if needsTiebreak(result) { tiebreakPicker }
+                DatePicker("Date", selection: $date, displayedComponents: .date)
+                    .font(.headline)
+                    .card(padding: 16)
                 Button("Save score", action: save)
                     .buttonStyle(PrimaryButtonStyle(fullWidth: true))
-                    .disabled(needsWinner)
+                    .disabled(!canSave)
             }
         }
+        .lostResultsAlert(isPresented: $confirmsLostResults, onConfirm: commit)
+    }
+
+    private var tiebreakPicker: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("The score is level. Who advances?").font(.headline)
+            Text("For example after extra time or penalties.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.muted)
+            Picker("Who advances", selection: $tiebreakWinner) {
+                Text(target.match.player1?.name ?? "TBD").tag(1)
+                Text(target.match.player2?.name ?? "TBD").tag(2)
+            }
+            .pickerStyle(.segmented)
+        }
+        .card(padding: 16)
     }
 
     private var setEditor: some View {
@@ -112,12 +154,28 @@ struct EditModalDialogView: View {
     }
 
     private func save() {
-        // Sets left at 0:0 were not played.
-        let setsString = isTennis
-            ? sets.filter { $0.first != 0 || $0.second != 0 }.map { "\($0.first):\($0.second)" }.joined(separator: ";")
-            : (target.match.setsString ?? "")
-        onSave(target.match, score.first, score.second, setsString, target.leg, target.requiresWinner)
+        if tournament.clearsLaterResults(target.match, saving: result) {
+            confirmsLostResults = true
+        } else {
+            commit()
+        }
+    }
+
+    private func commit() {
+        onSave(result)
         dismiss()
+    }
+}
+
+extension View {
+    /// Asks before a corrected result erases matches that were already played.
+    func lostResultsAlert(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void) -> some View {
+        alert("Later results will be erased", isPresented: isPresented) {
+            Button("Save and erase", role: .destructive, action: onConfirm)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This change sends a different player forward, so the later matches it affects have to be played again.")
+        }
     }
 }
 

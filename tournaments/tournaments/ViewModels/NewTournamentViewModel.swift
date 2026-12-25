@@ -111,7 +111,18 @@ class NewTournamentViewModel: ObservableObject {
         return players.count / groupSize
     }
     
-    func saveTournament() {
+    /// Returns false when the tournament could not be created.
+    @discardableResult
+    func saveTournament() -> Bool {
+        guard availableCounts.contains(players.count) else { return false }
+        if selectedType == "Group Stage and KO" {
+            if !teamsPerGroupOptions.contains(numberOfGroupPlayers ?? 0) {
+                setPlayerCount(players.count)
+            } else if !advancingOptions.contains(numberOfAdvancePlayers ?? 0) {
+                setGroupSize(numberOfGroupPlayers ?? 2)
+            }
+        }
+
         let players = self.players.enumerated().map { (index, name) -> Player in
             let photoData = self.playerPhotos[index]?.jpegData(compressionQuality: 0.7)
             let team = self.f1Teams.indices.contains(index) ? self.f1Teams[index] : ""
@@ -154,14 +165,15 @@ class NewTournamentViewModel: ObservableObject {
             ? generateF1Standings(tournament: tournament, players: players)
             : generateStandardTournament(tournament: tournament, players: players)
         if saved { onSave() }
+        return saved
     }
     
     // GENEROVANIE F1 STANDINGS (BEZ PRETEKOV)
     private func generateF1Standings(tournament: Tournament, players: [Player]) -> Bool {
         let driverStandings = players.map { F1PlayerTable(player: $0, tournament: tournament) }
 
-        let teamStandings = Dictionary(grouping: players, by: { $0.team! }).map { (team, drivers) in
-            F1TeamTable(teamName: team, tournament: tournament)
+        let teamStandings = Set(players.compactMap { $0.team }).filter { !$0.isEmpty }.map {
+            F1TeamTable(teamName: $0, tournament: tournament)
         }
 
         guard let realm = RealmManager.shared.realm else { return false }

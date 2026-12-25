@@ -18,7 +18,7 @@ struct KnockoutView: View {
 
     var body: some View {
         BracketView(viewModel: viewModel) { scoreTarget = $0 }
-            .tournamentScreen(viewModel.tournament, scoreTarget: $scoreTarget, onSave: viewModel.updateMatchScore)
+            .tournamentScreen(viewModel, scoreTarget: $scoreTarget)
     }
 }
 
@@ -279,7 +279,7 @@ private struct BracketMatchCard: View {
 
     private func edit(leg: Int) {
         guard let match else { return }
-        onEdit(ScoreTarget(match: match, leg: leg, requiresWinner: !twoLegs))
+        onEdit(ScoreTarget(match: match, leg: leg))
     }
 }
 

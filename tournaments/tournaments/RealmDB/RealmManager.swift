@@ -17,7 +17,7 @@ class RealmManager: ObservableObject {
     private init() {
         // Konfigurácia lokálnej Realm databázy bez synchronizácie
         let config = Realm.Configuration(
-            schemaVersion: 3,
+            schemaVersion: 4,
             deleteRealmIfMigrationNeeded: false
         )
         Realm.Configuration.defaultConfiguration = config

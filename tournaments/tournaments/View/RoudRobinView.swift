@@ -25,20 +25,19 @@ struct RoundRobinView: View {
                 scoreTarget = ScoreTarget(match: $0)
             }
         }
-        .tournamentScreen(viewModel.tournament, scoreTarget: $scoreTarget, showSettings: $showSettings,
-                          onSave: viewModel.updateMatchScore)
+        .tournamentScreen(viewModel, scoreTarget: $scoreTarget, showSettings: $showSettings)
     }
 }
 
 extension View {
     /// Title, background picture and the sheets shared by all tournament screens.
     func tournamentScreen(
-        _ tournament: Tournament,
+        _ viewModel: TournamentGenerateModel,
         scoreTarget: Binding<ScoreTarget?>,
-        showSettings: Binding<Bool>? = nil,
-        onSave: @escaping (TournamentMatch, Int, Int, String, Int, Bool) -> Void
+        showSettings: Binding<Bool>? = nil
     ) -> some View {
-        self
+        let tournament = viewModel.tournament
+        return self
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(.white)
@@ -54,14 +53,14 @@ extension View {
             }
             .sheet(isPresented: showSettings ?? .constant(false)) {
                 if let settings = tournament.settings.first {
-                    SettingsView(settings: settings)
+                    SettingsView(settings: settings, onSave: viewModel.savePoints)
                 }
             }
             .sheet(item: scoreTarget) { target in
                 if tournament.type == "Playoff" {
-                    EditPlayoffDialogView(match: target.match, playOffMatches: tournament.playOFFMatches ?? 3, onSave: onSave)
+                    EditPlayoffDialogView(tournament: tournament, match: target.match) { viewModel.save($0, for: target.match) }
                 } else {
-                    EditModalDialogView(target: target, isTennis: tournament.sport == "Tennis", onSave: onSave)
+                    EditModalDialogView(tournament: tournament, target: target) { viewModel.save($0, for: target.match) }
                 }
             }
     }
