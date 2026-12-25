@@ -120,8 +120,12 @@ struct BracketView: View {
 
     private func bracket(in size: CGSize) -> some View {
         let columns = self.columns
-        let hasFooter = tournament.sport == "Tennis" || tournament.type == "Playoff"
-            || columns.contains { $0.games.contains { $0.map(tournament.hasTwoLegs) ?? false } }
+        let hasFooter = tournament.sport == "Tennis" || columns.contains { column in
+            column.games.contains { game in
+                guard let game else { return false }
+                return tournament.hasTwoLegs(game) || !(game.setsString ?? "").isEmpty
+            }
+        }
         let cardHeight: CGFloat = hasFooter ? 128 : 92
         let slots = CGFloat(columns.map { $0.games.count }.max() ?? 1)
         let contentHeight = max(slots * (cardHeight + 24), size.height - headerHeight - 8)
