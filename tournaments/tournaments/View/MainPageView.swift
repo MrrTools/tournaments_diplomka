@@ -7,6 +7,7 @@ import SwiftUI
 import RealmSwift
 
 struct MainPageView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var viewModel: MainPageViewModel
     @State private var tournamentToDelete: Tournament?
     private let onLogout: () -> Void
@@ -15,6 +16,8 @@ struct MainPageView: View {
         self.onLogout = onLogout
         _viewModel = StateObject(wrappedValue: MainPageViewModel(showPublicTournaments: showPublicTournaments))
     }
+
+    private var isCompact: Bool { horizontalSizeClass == .compact }
 
     private var tournaments: [Tournament] {
         viewModel.tournaments.sorted { $0.createdDate > $1.createdDate }
@@ -69,23 +72,24 @@ struct MainPageView: View {
         }
     }
 
-    private var newTournamentLink: some View {
+    private func newTournamentLink(_ title: String = "New tournament") -> some View {
         NavigationLink {
             NewTournamentView(viewModel: NewTournamentViewModel(onSave: { viewModel.loadTournaments() }))
         } label: {
-            Label("New tournament", systemImage: "plus")
+            Label(title, systemImage: "plus").fixedSize()
         }
+        .accessibilityLabel("New tournament")
         .buttonStyle(PrimaryButtonStyle())
     }
 
     private var header: some View {
         HStack(spacing: 14) {
             Text("Tournaments")
-                .font(.display(46))
+                .font(.display(isCompact ? 34 : 46))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Spacer()
-            newTournamentLink
+            Spacer(minLength: 0)
+            newTournamentLink(isCompact ? "New" : "New tournament")
             Button {
                 AuthService.shared.logout()
                 onLogout()
@@ -108,7 +112,7 @@ struct MainPageView: View {
             Text("No tournaments yet").font(.title.bold())
             Text("Pick a sport and a format, add players and start playing.")
                 .foregroundStyle(Theme.muted)
-            newTournamentLink
+            newTournamentLink()
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
