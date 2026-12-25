@@ -99,8 +99,8 @@ struct NewTournamentView: View {
                 Button("Back") { move(to: previous) }
                     .buttonStyle(SecondaryButtonStyle())
             }
-            if showErrors, let problem = problem(in: step) {
-                Text(problem).foregroundStyle(.red)
+            if showErrors, let message = problem(in: step) {
+                Text(message).foregroundStyle(.red)
             }
             Spacer()
             Button(step == .details ? "Create tournament" : "Continue", action: proceed)
@@ -309,7 +309,7 @@ struct NewTournamentView: View {
                 }
             }
             rules
-            background
+            backgroundPicture
         }
     }
 
@@ -364,7 +364,7 @@ struct NewTournamentView: View {
         }
     }
 
-    private var background: some View {
+    private var backgroundPicture: some View {
         HStack(spacing: 18) {
             if let image = viewModel.backgroundImage {
                 Image(uiImage: image)

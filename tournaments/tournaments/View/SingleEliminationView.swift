@@ -23,7 +23,7 @@ struct KnockoutView: View {
 }
 
 struct BracketView: View {
-    private enum Part: Hashable { case winners, losers, final }
+    private enum Part: Hashable { case winners, losers, finals }
 
     private struct Column {
         let title: String
@@ -47,7 +47,7 @@ struct BracketView: View {
                 Picker("Bracket", selection: $part) {
                     Text("Winners").tag(Part.winners)
                     Text("Losers").tag(Part.losers)
-                    Text("Final").tag(Part.final)
+                    Text("Final").tag(Part.finals)
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 480)
@@ -68,7 +68,7 @@ struct BracketView: View {
             switch part {
             case .winners: return stage(0, titles: roundTitle)
             case .losers: return stage(-1) { round, _ in "Round \(round)" }
-            case .final:
+            case .finals:
                 return [Column(title: "Grand final", games: viewModel.matches.filter { $0.groupIndex == -2 }),
                         Column(title: "Reset if needed", games: viewModel.matches.filter { $0.groupIndex == -3 })]
             }
@@ -125,7 +125,7 @@ struct BracketView: View {
         let cardHeight: CGFloat = hasFooter ? 128 : 92
         let slots = CGFloat(columns.map { $0.games.count }.max() ?? 1)
         let contentHeight = max(slots * (cardHeight + 24), size.height - headerHeight - 8)
-        let showsChampion = !isLoserBracket || part == .final
+        let showsChampion = !isLoserBracket || part == .finals
         let columnCount = CGFloat(columns.count + (showsChampion ? 1 : 0))
         let cardWidth = min(280, max(200, (size.width - gap * (columnCount - 1)) / max(1, columnCount)))
         let step = cardWidth + gap

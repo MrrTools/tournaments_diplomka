@@ -57,7 +57,7 @@ struct RaceEntryDetailsView: View {
 
     /// The standings read lap times only in the form minutes:seconds:milliseconds.
     private var isLapValid: Bool {
-        fastestLap.isEmpty || fastestLap.wholeMatch(of: /\d+:\d{1,2}:\d{1,3}/) != nil
+        fastestLap.isEmpty || fastestLap.wholeMatch(of: #/\d+:\d{1,2}:\d{1,3}/#) != nil
     }
 
     var body: some View {
