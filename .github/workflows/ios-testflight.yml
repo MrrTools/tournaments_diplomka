@@ -17,7 +17,24 @@ jobs:
           xcodebuild -project 'tournaments/Tournament Management.xcodeproj' \
             -scheme tournaments -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Take pictures (temporary)
+        run: |
+          xcrun simctl list devices available | grep iPad
+          ID=$(xcrun simctl list devices available | grep 'iPad Pro 11\|iPad Air 11' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" "$(find build/Build/Products -maxdepth 2 -name '*.app' | head -1)"
+          mkdir shots
+          for s in home new league group bracket champion losers f1 score tennis login; do
+            SIMCTL_CHILD_DEMO_SCREEN=$s xcrun simctl launch --terminate-running-process "$ID" saro.tournamentsManagement || true
+            sleep 9
+            xcrun simctl io "$ID" screenshot --type=jpeg "shots/$s.jpg"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
 
   testflight:
     if: github.event_name != 'pull_request'
