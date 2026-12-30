@@ -63,10 +63,6 @@ struct NewTournamentView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if viewModel.selectedSport == nil { viewModel.select(sport: "Football") }
-            if let demo = ProcessInfo.processInfo.environment["DEMO_STEP"], !demo.isEmpty { // TEMPORARY
-                viewModel.select(type: "Group Stage and KO"); viewModel.setPlayerCount(8)
-                step = demo == "players" ? .players : .details
-            }
         }
         .alert("The tournament could not be created", isPresented: $saveFailed) {
             Button("OK") {}
