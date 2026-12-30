@@ -1,49 +1,21 @@
 import Foundation
 import RealmSwift
 import SwiftUI
-import Combine
 
 class MainPageViewModel: ObservableObject {
     @Published var tournaments: [Tournament] = []
     
-    private var realm: Realm?
-    private let showPublicTournaments: Bool
-    private var cancellables = Set<AnyCancellable>()
-    
-    init(showPublicTournaments: Bool) {
-        self.realm = RealmManager.shared.realm
-        self.showPublicTournaments = showPublicTournaments
-        
-        // Načítame turnaje pri inicializácii
+    private let realm = RealmManager.shared.realm
+
+    init() {
         loadTournaments()
-        
-        // Sledujeme zmeny v currentUser
-        AuthService.shared.$currentUser
-            .sink { [weak self] _ in
-                self?.loadTournaments()
-            }
-            .store(in: &cancellables)
     }
-    
+
     func loadTournaments() {
         guard let realm = realm else { return }
-        
-        let currentUser = AuthService.shared.currentUser
-        
-        switch (showPublicTournaments, currentUser) {
-        case (true, _):
-            tournaments = Array(realm.objects(Tournament.self)
-                .filter("email == nil"))
-            
-        case (false, let user?) where user.email != "":
-            tournaments = Array(realm.objects(Tournament.self)
-                .filter("email == %@", user.email))
-            
-        default:
-            tournaments = []
-        }
+        tournaments = Array(realm.objects(Tournament.self))
     }
-    
+
     func deleteTournament(tournament: Tournament) {
         guard let realm = realm else { return }
 

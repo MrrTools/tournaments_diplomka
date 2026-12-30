@@ -40,7 +40,7 @@ class NewTournamentViewModel: ObservableObject {
         "Football": ["Single Elimination", "Double Elimination", "Loser Bracket", "Round Robin", "Group Stage and KO"],
         "Hockey": ["Single Elimination", "Loser Bracket", "Round Robin", "Playoff", "Group Stage and KO"],
         "Tennis": ["Single Elimination", "Loser Bracket"],
-        "F1": ["Championship"]
+        "Racing": ["Championship"]
     ]
     
     let advanceTeams: [Int: [Int]] = [
@@ -129,8 +129,7 @@ class NewTournamentViewModel: ObservableObject {
             return Player(name: name, team: team, photoData: photoData)
         }
 
-        let userEmail = AuthService.shared.currentUser?.email
-        let isF1 = selectedSport == "F1"
+        let isRacing = selectedSport == "Racing"
         let groups = calculateNumberOfGroups(for: players)
 
         // Konvertuj backgroundImage na Data
@@ -148,7 +147,7 @@ class NewTournamentViewModel: ObservableObject {
             riposeFinal: self.riposeFinal,
             riposeKnockOut: self.riposeKnockOut,
             riposeMatches: self.riposeMateches,
-            numberOfRaces: isF1 ? Int(numberOfRaces) : nil,
+            numberOfRaces: isRacing ? Int(numberOfRaces) : nil,
             players: players,
             matches: [],
             table: [],
@@ -156,12 +155,11 @@ class NewTournamentViewModel: ObservableObject {
             f1Race: [],
             f1TeamTable: [],
             f1PlayerTable: [],
-            email: userEmail,
             createdDate: createdDate,
             backgroundImageData: backgroundImageData
         )
 
-        let saved = isF1
+        let saved = isRacing
             ? generateF1Standings(tournament: tournament, players: players)
             : generateStandardTournament(tournament: tournament, players: players)
         if saved { onSave() }
