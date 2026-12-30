@@ -6,7 +6,7 @@
 import SwiftUI
 
 struct NewTournamentView: View {
-    private enum Step: Int, CaseIterable {
+    enum Step: Int, CaseIterable {
         case format, players, details
 
         var title: String {
@@ -26,14 +26,15 @@ struct NewTournamentView: View {
 
     @StateObject private var viewModel: NewTournamentViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var step = Step.format
+    @State private var step: Step
     @State private var photoRequest: PhotoRequest?
     /// Errors are shown only after the user tries to continue.
     @State private var showErrors = false
     @State private var saveFailed = false
 
-    init(viewModel: @autoclosure @escaping () -> NewTournamentViewModel) {
+    init(viewModel: @autoclosure @escaping () -> NewTournamentViewModel, step: Step = .format) {
         _viewModel = StateObject(wrappedValue: viewModel())
+        _step = State(initialValue: step)
     }
 
     private var isChampionship: Bool { viewModel.selectedType == "Championship" }

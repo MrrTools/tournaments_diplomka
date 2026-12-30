@@ -217,10 +217,16 @@ final class TournamentTests: XCTestCase {
         XCTAssertEqual([row.wins, row.draws, row.losses, row.goalsScored, row.goalsConceded], [1, 0, 0, 1, 0])
     }
 
-    // MARK: - F1
+    // MARK: - Racing
+
+    func testRacingIsOfferedWithoutTheTrademark() {
+        let draft = NewTournamentViewModel(onSave: {})
+        XCTAssertNil(draft.sportTypes["F1"])
+        XCTAssertEqual(draft.sportTypes["Racing"], ["Championship"])
+    }
 
     func testDriverWithoutTeamGetsPoints() throws {
-        let draft = draft("Championship", players: 2, sport: "F1")
+        let draft = draft("Championship", players: 2, sport: "Racing")
         draft.f1Teams = ["", "Red"]
         let tournament = try save(draft)
         XCTAssertEqual(Array(tournament.f1TeamTable).map { $0.teamName }, ["Red"])

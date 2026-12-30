@@ -15,12 +15,24 @@ class RealmManager: ObservableObject {
     @Published var isInitialized = false
 
     private init() {
-        // Konfigurácia lokálnej Realm databázy bez synchronizácie
-        let config = Realm.Configuration(
-            schemaVersion: 4,
+        Realm.Configuration.defaultConfiguration = Self.configuration()
+    }
+
+    /// Lokálna databáza bez synchronizácie.
+    static func configuration() -> Realm.Configuration {
+        Realm.Configuration(
+            schemaVersion: 5,
+            migrationBlock: { migration, oldVersion in
+                guard oldVersion < 5 else { return }
+                // Accounts were removed, so nothing of them stays on the device.
+                migration.deleteData(forType: "AppUser")
+                UserDefaults.standard.removeObject(forKey: "LoggedInUserEmail")
+                migration.enumerateObjects(ofType: Tournament.className()) { _, tournament in
+                    if tournament?["sport"] as? String == "F1" { tournament?["sport"] = "Racing" }
+                }
+            },
             deleteRealmIfMigrationNeeded: false
         )
-        Realm.Configuration.defaultConfiguration = config
     }
 
     @MainActor

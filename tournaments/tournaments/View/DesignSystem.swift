@@ -231,7 +231,7 @@ enum Labels {
         case "Football": return "soccerball"
         case "Hockey": return "hockey.puck.fill"
         case "Tennis": return "tennisball.fill"
-        case "F1": return "flag.checkered"
+        case "Racing": return "flag.checkered"
         default: return "trophy.fill"
         }
     }

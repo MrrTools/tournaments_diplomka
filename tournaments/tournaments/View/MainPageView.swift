@@ -8,14 +8,9 @@ import RealmSwift
 
 struct MainPageView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @StateObject private var viewModel: MainPageViewModel
+    @StateObject private var viewModel = MainPageViewModel()
     @State private var tournamentToDelete: Tournament?
-    private let onLogout: () -> Void
-
-    init(showPublicTournaments: Bool = false, onLogout: @escaping () -> Void = {}) {
-        self.onLogout = onLogout
-        _viewModel = StateObject(wrappedValue: MainPageViewModel(showPublicTournaments: showPublicTournaments))
-    }
+    @State private var showAbout = false
 
     private var isCompact: Bool { horizontalSizeClass == .compact }
 
@@ -60,6 +55,7 @@ struct MainPageView: View {
             .foregroundStyle(.white)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { viewModel.loadTournaments() }
+            .sheet(isPresented: $showAbout) { AboutView() }
             .alert("Delete this tournament?", isPresented: Binding(
                 get: { tournamentToDelete != nil },
                 set: { if !$0 { tournamentToDelete = nil } }
@@ -90,17 +86,14 @@ struct MainPageView: View {
                 .minimumScaleFactor(0.6)
             Spacer(minLength: 0)
             newTournamentLink(isCompact ? "New" : "New tournament")
-            Button {
-                AuthService.shared.logout()
-                onLogout()
-            } label: {
-                Image(systemName: "power")
+            Button { showAbout = true } label: {
+                Image(systemName: "info")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(width: 52, height: 52)
                     .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel("Log out")
+            .accessibilityLabel("About the app")
         }
     }
 

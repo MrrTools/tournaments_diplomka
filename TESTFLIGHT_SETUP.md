@@ -1,6 +1,6 @@
 # Tournament Management TestFlight build
 
-`.github/workflows/ios-testflight.yml` builds the iPhone simulator app on every pull request and push to `main`. On a push to `main`, it also archives and uploads an IPA to TestFlight.
+`.github/workflows/ios-testflight.yml` builds and tests the iPad app on every pull request and push to `main`. On a push to `main`, it also archives and uploads an IPA to TestFlight.
 
 Add these GitHub Actions secrets to **MrrTools/tournaments_diplomka** (repository Settings → Secrets and variables → Actions). Secrets in `Elysium-a-s` cannot be shared with this repository because it has a different owner.
 
