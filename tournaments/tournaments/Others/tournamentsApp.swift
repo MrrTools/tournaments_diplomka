@@ -17,13 +17,7 @@ struct tournamentsApp: SwiftUI.App {
         WindowGroup {
             if realmManager.isInitialized,
                let realm = realmManager.realm {
-                Group {
-                    if let screen = ProcessInfo.processInfo.environment["DEMO_SCREEN"] {
-                        DemoPreview(screen: screen)
-                    } else {
-                        RootView()
-                    }
-                }
+                RootView()
                     .preferredColorScheme(.dark)
                     .environment(\.realm, realm)
             } else {
