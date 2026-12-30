@@ -137,6 +137,8 @@ struct EditModalDialogView: View {
                 Button("Add set", systemImage: "plus") { sets.append(TennisSet()) }
                     .disabled(sets.count >= 5)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .buttonStyle(SecondaryButtonStyle(fullWidth: true))
         }
         .card(padding: 16)

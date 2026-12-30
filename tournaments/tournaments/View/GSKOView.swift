@@ -14,6 +14,7 @@ struct GSKOView: View {
 }
 
 private struct GSKOContent: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject var gskoVM: GSKOViewModel
     @ObservedObject var viewModel: TournamentGenerateModel
     @State private var scoreTarget: ScoreTarget?
@@ -46,8 +47,11 @@ private struct GSKOContent: View {
     }
 
     private var groupStage: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 16) {
+        let controls = horizontalSizeClass == .compact
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return VStack(spacing: 16) {
+            controls {
                 ChipBar(
                     items: (0..<(tournament.numberOfGroups ?? 4)).map { ($0, "Group \(Self.letter($0))") },
                     selection: $gskoVM.selectedGroupIndex

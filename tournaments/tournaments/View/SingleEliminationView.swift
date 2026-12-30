@@ -131,7 +131,7 @@ struct BracketView: View {
         let contentHeight = max(slots * (cardHeight + 24), size.height - headerHeight - 8)
         let showsChampion = !isLoserBracket || part == .finals
         let columnCount = CGFloat(columns.count + (showsChampion ? 1 : 0))
-        let cardWidth = min(280, max(160, (size.width - gap * (columnCount - 1)) / max(1, columnCount)))
+        let cardWidth = min(280, max(size.width < 600 ? 160 : 144, (size.width - gap * (columnCount - 1)) / max(1, columnCount)))
         let step = cardWidth + gap
 
         func centerY(_ slot: Int, of count: Int) -> CGFloat {

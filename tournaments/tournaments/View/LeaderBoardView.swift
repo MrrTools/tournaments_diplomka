@@ -12,6 +12,10 @@ struct LeaderBoardView: View {
     @ObservedObject var viewModel: TournamentGenerateModel
     /// Number of players that advance. A line is drawn under the last of them.
     var advancing: Int?
+    @State private var width: CGFloat = 0
+
+    /// Wins, draws and losses go under the name, so that the name stays readable.
+    private var isNarrow: Bool { width < 420 }
 
     var sortedTable: [TournamentTable] {
         return table.sorted {
@@ -44,15 +48,18 @@ struct LeaderBoardView: View {
             }
         }
         .refreshable { viewModel.loadTable() }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     private var header: some View {
         HStack(spacing: 6) {
             Text("#").frame(width: 26, alignment: .leading)
             Text("Player").frame(maxWidth: .infinity, alignment: .leading)
-            Text("W").frame(width: 26)
-            Text("D").frame(width: 26)
-            Text("L").frame(width: 26)
+            if !isNarrow {
+                Text("W").frame(width: 26)
+                Text("D").frame(width: 26)
+                Text("L").frame(width: 26)
+            }
             Text("Score").frame(width: 54)
             Text("Pts").frame(width: 40, alignment: .trailing)
         }
@@ -72,12 +79,21 @@ struct LeaderBoardView: View {
                 .frame(width: 26, alignment: .leading)
             HStack(spacing: 10) {
                 PlayerAvatar(name: name, photoData: entry.player?.photoData, size: 34)
-                Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.headline).minimumScaleFactor(0.75)
+                    if isNarrow {
+                        Text("\(entry.wins) W  \(entry.draws) D  \(entry.losses) L")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(entry.wins)").frame(width: 26)
-            Text("\(entry.draws)").frame(width: 26)
-            Text("\(entry.losses)").frame(width: 26)
+            if !isNarrow {
+                Text("\(entry.wins)").frame(width: 26)
+                Text("\(entry.draws)").frame(width: 26)
+                Text("\(entry.losses)").frame(width: 26)
+            }
             Text("\(entry.goalsScored):\(entry.goalsConceded)").frame(width: 54)
             Text("\(entry.points)")
                 .font(.display(26))

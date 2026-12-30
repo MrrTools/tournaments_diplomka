@@ -116,6 +116,7 @@ struct MainPageView: View {
 private struct NextMatchBanner: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let tournament: Tournament
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let layout = horizontalSizeClass == .regular
@@ -146,18 +147,22 @@ private struct NextMatchBanner: View {
                         player(match.player2)
                     }
                     .frame(maxWidth: 280)
-                    PairConnector()
-                        .stroke(.white, lineWidth: 4)
-                        .frame(width: 40, height: 72)
-                    Image(systemName: "trophy.fill")
-                        .font(.system(size: 60))
-                        .padding(.leading, 16)
+                    // Without the picture the names fit in a narrow window.
+                    if width >= 800 {
+                        PairConnector()
+                            .stroke(.white, lineWidth: 4)
+                            .frame(width: 40, height: 72)
+                        Image(systemName: "trophy.fill")
+                            .font(.system(size: 60))
+                            .padding(.leading, 16)
+                    }
                 }
             }
         }
         .foregroundStyle(.white)
         .padding(26)
         .background(Color(red: 0.42, green: 0.16, blue: 0.62), in: RoundedRectangle(cornerRadius: 22))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .combine)
     }
 
